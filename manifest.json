@@ -1,7 +1,7 @@
 {
   "name": "Gestor de Ahorro",
   "short_name": "Ahorro",
-  "description": "Gestor de ahorro mensual en CUP con metas, gráficos, billetes y respaldo",
+  "description": "Gestor de ahorro mensual en CUP con metas, gráficos, billetes, logros, sobres y modo offline",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -9,17 +9,11 @@
   "theme_color": "#5b1a8a",
   "orientation": "portrait",
   "icons": [
-    {
-      "src": "./icon.svg",
-      "sizes": "192x192 512x512 any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "./icon.svg",
-      "sizes": "192x192 512x512 any",
-      "type": "image/svg+xml",
-      "purpose": "maskable"
-    }
+    { "src": "./icon.svg", "sizes": "192x192 512x512 any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icon.svg", "sizes": "192x192 512x512 any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nuevo depósito", "short_name": "Depósito", "url": "./index.html?action=deposit", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Nueva extracción", "short_name": "Extracción", "url": "./index.html?action=withdraw", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
   ]
 }

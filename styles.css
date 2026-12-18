@@ -1,6 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
 
-* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', 'Segoe UI', system-ui, sans-serif; }
 
 body {
   background: linear-gradient(135deg, #2d0a4e 0%, #5b1a8a 40%, #8b2fc9 70%, #d946a8 100%);
@@ -30,7 +30,7 @@ body.light-theme .filter-input,
 body.light-theme .filter-select,
 body.light-theme .simulator-section,
 body.light-theme .config-section {
-  background: rgba(255,255,255,0.7) !important;
+  background: rgba(255,255,255,0.75) !important;
   border-color: rgba(139,47,201,0.3) !important;
   color: #2d0a4e !important;
 }
@@ -44,7 +44,6 @@ body.light-theme .header h1 {
 
 body.light-theme .deposit-item,
 body.light-theme .bill-item { background: rgba(139,47,201,0.08) !important; }
-
 body.light-theme .bill-total-display { background: rgba(139,47,201,0.15); color: #2d0a4e; }
 body.light-theme .bill-total-display strong { color: #5b1a8a; }
 
@@ -271,13 +270,8 @@ body.light-theme .bill-total-display strong { color: #5b1a8a; }
 .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,0.6); margin-bottom: 4px; }
 .stat-value { font-size: 17px; font-weight: 700; color: #f8a5d6; }
 
-/* ===== GRÁFICAS MÁS COMPACTAS Y REALISTAS ===== */
-.chart-section {
-  max-width: 680px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
+/* Gráficas compactas y realistas */
+.chart-section { max-width: 680px; margin-left: auto; margin-right: auto; }
 .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
 .chart-header h3, .bills-section h3, .backup-section h3, .simulator-section h3, .config-section h3 {
   font-size: 18px;
@@ -297,14 +291,7 @@ body.light-theme .bill-total-display strong { color: #5b1a8a; }
 }
 
 .year-select option { background: #3d1163; color: #fff; }
-
-.chart-container {
-  position: relative;
-  height: 240px;
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-}
+.chart-container { position: relative; height: 240px; width: 100%; max-width: 640px; margin: 0 auto; }
 
 .filter-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .filter-input, .filter-select {
@@ -353,7 +340,7 @@ body.light-theme .bill-total-display strong { color: #5b1a8a; }
 .month-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .month-name { font-size: 17px; font-weight: 600; color: #f8a5d6; }
 .month-total { font-size: 13px; color: rgba(255,255,255,0.7); font-weight: 500; }
-.month-deposits { max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.month-deposits { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 
 .month-deposits::-webkit-scrollbar { width: 5px; }
 .month-deposits::-webkit-scrollbar-thumb { background: rgba(248,165,214,0.4); border-radius: 10px; }
@@ -395,7 +382,7 @@ body.light-theme .bill-total-display strong { color: #5b1a8a; }
 .deposit-item .del-btn:hover { color: #ff6b6b; background: rgba(255,107,107,0.15); }
 .empty-msg { text-align: center; font-size: 12px; color: rgba(255,255,255,0.35); padding: 14px 0; }
 
-/* ===== BILLETES INTERACTIVOS ===== */
+/* Billetes interactivos */
 .bills-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -414,11 +401,7 @@ body.light-theme .bill-total-display strong { color: #5b1a8a; }
   transition: all 0.2s;
 }
 
-.bill-item:hover {
-  border-color: rgba(248,165,214,0.7);
-  transform: translateY(-2px);
-}
-
+.bill-item:hover { border-color: rgba(248,165,214,0.7); transform: translateY(-2px); }
 .bill-item.active { background: rgba(248,165,214,0.2); border-color: rgba(248,165,214,0.5); }
 .bill-item .denom { font-weight: 600; }
 .bill-item .count { font-weight: 700; color: #f8a5d6; font-size: 15px; }
@@ -443,11 +426,7 @@ body.light-theme .bill-total-display strong { color: #5b1a8a; }
 }
 
 .bill-input::-webkit-outer-spin-button,
-.bill-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
+.bill-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .bill-input[type=number] { -moz-appearance: textfield; }
 
 .bill-total-display {
@@ -462,10 +441,7 @@ body.light-theme .bill-total-display strong { color: #5b1a8a; }
   color: #f8a5d6;
 }
 
-.bill-total-display strong {
-  font-size: 20px;
-  color: #fff;
-}
+.bill-total-display strong { font-size: 20px; color: #fff; }
 
 .sim-desc { font-size: 13px; color: rgba(255,255,255,0.6); margin-bottom: 16px; }
 .sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }

@@ -4,10 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Gestor de Ahorro</title>
-<link rel="icon" href="data:,">
-<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="apple-touch-icon" href="./icon.svg">
+<link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#5b1a8a">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="./styles.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
 </head>
@@ -39,10 +40,6 @@
       <button class="pin-key" data-action="clear">C</button>
     </div>
     <div class="pin-error" id="pinError"></div>
-    <button class="btn tiny secondary" id="btnSwitchProfile" style="margin-top:14px; display:none;">
-      <span class="progress-bar"></span>
-      👥 Cambiar de perfil
-    </button>
   </div>
 </div>
 
@@ -183,10 +180,13 @@
   <!-- Meses -->
   <div class="months-grid" id="monthsGrid"></div>
 
-  <!-- Billetes interactivos -->
+  <!-- Billetes -->
   <div class="bills-section">
-    <h3>💵 Desglose de Billetes (editable)</h3>
-    <p class="backup-desc">Escribe cuántos billetes tienes de cada denominación. El total se calcula automáticamente.</p>
+    <h3>💵 Desglose de Billetes Actual</h3>
+    <div class="bills-grid" id="currentBillsGrid"></div>
+
+    <h3 style="margin-top:24px;">⚡ Depósito Rápido por Billetes (editable)</h3>
+    <p class="backup-desc">Escribe cuántos billetes tienes de cada denominación (de 100 en adelante, sin límite). El total se calcula solo.</p>
     <div class="bills-grid" id="billsGrid"></div>
     <div class="bill-total-display" id="billTotalDisplay">
       Total en billetes: <strong id="billTotalValue">$0 CUP</strong>
@@ -425,6 +425,6 @@
 <button class="settings-btn" id="settingsBtn" title="Cambiar PIN">⚙️</button>
 <button class="theme-btn" id="themeBtn" title="Cambiar tema">🌙</button>
 
-<script src="script.js"></script>
+<script src="./script.js"></script>
 </body>
 </html>

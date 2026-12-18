@@ -1,5 +1,5 @@
 /* ============================================================
-   GESTOR DE AHORRO - SCRIPT COMPLETO
+   GESTOR DE AHORRO - SCRIPT COMPLETO CON MODO OFFLINE
    ============================================================ */
 const STORAGE_KEY_PREFIX = 'ahorro_data_v2_';
 const PROFILES_KEY = 'ahorro_profiles_v2';
@@ -141,7 +141,7 @@ function showToast(msg, type = 'success') {
 /* ============================================================
    BILLETES
    ============================================================ */
-const DENOMS = [10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 1];
+const DENOMS = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 1];
 
 function computeBills(total) {
   let remaining = Math.max(0, Math.floor(total));
@@ -188,7 +188,8 @@ function render() {
   renderChart();
   renderTypeChart();
   renderMonths();
-  renderBills();
+  renderCurrentBills();
+  renderEditableBills();
   renderTrash();
   renderProfileName();
   updateYearFilter();
@@ -288,7 +289,6 @@ function renderWeekTotal() {
   if (el) el.textContent = formatMoney(total);
 }
 
-/* ===== GRÁFICA DE EVOLUCIÓN (COMPACTA) ===== */
 function renderChart() {
   const canvas = document.getElementById('evolChart');
   if (!canvas || typeof Chart === 'undefined') return;
@@ -352,7 +352,7 @@ function renderChart() {
       },
       scales: {
         x: {
-          ticks: { color: textColor, font: { family: 'Poppins', size: 10 }, maxRotation: 45, minRotation: 0 },
+          ticks: { color: textColor, font: { family: 'Poppins', size: 10 }, maxRotation: 45 },
           grid: { color: gridColor, drawBorder: false }
         },
         y: {
@@ -364,7 +364,6 @@ function renderChart() {
   });
 }
 
-/* ===== GRÁFICA DE BARRAS COMPACTA ===== */
 function renderTypeChart() {
   const canvas = document.getElementById('typeChart');
   if (!canvas || typeof Chart === 'undefined') return;
@@ -430,6 +429,7 @@ function renderTypeChart() {
   });
 }
 
+/* Muestra TODOS los meses de cada año (con o sin movimientos) */
 function renderMonths() {
   const grid = document.getElementById('monthsGrid');
   if (!grid) return;
@@ -444,17 +444,19 @@ function renderMonths() {
     groups[key].items.push(d);
   });
 
-  const keys = Object.keys(groups).sort();
-  if (keys.length === 0) {
-    grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">No hay movimientos que coincidan con el filtro</div>';
-    return;
-  }
+  let years = new Set(filtered.map(d => new Date(d.date + 'T00:00:00').getFullYear()));
+  if (currentFilter.year !== 'all') years = new Set([Number(currentFilter.year)]);
+  if (years.size === 0) years.add(new Date().getFullYear());
 
-  keys.forEach(key => {
-    const g = groups[key];
-    g.items.sort((a, b) => a.date.localeCompare(b.date));
-    const total = g.items.reduce((acc, d) => acc + (d.type === 'deposit' ? d.amount : -d.amount), 0);
-    renderMonthCard(grid, g.year, g.month, g.items, total);
+  const sortedYears = [...years].sort();
+  sortedYears.forEach(y => {
+    for (let m = 0; m < 12; m++) {
+      const key = `${y}-${m}`;
+      const items = groups[key]?.items || [];
+      items.sort((a, b) => a.date.localeCompare(b.date));
+      const total = items.reduce((acc, d) => acc + (d.type === 'deposit' ? d.amount : -d.amount), 0);
+      renderMonthCard(grid, y, m, items, total);
+    }
   });
 }
 
@@ -494,12 +496,11 @@ function renderMonthCard(grid, year, month, items, total) {
   grid.appendChild(card);
 }
 
-/* ===== BILLETES EDITABLES ===== */
-function renderBills() {
-  const grid = document.getElementById('billsGrid');
+/* Billetes según balance actual (solo lectura) */
+function renderCurrentBills() {
+  const grid = document.getElementById('currentBillsGrid');
   if (!grid) return;
   grid.innerHTML = '';
-
   const total = getBalance();
   const bills = computeBills(total);
   const showDenoms = [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
@@ -508,11 +509,7 @@ function renderBills() {
     const count = bills[d] || 0;
     const item = document.createElement('div');
     item.className = 'bill-item' + (count > 0 ? ' active' : '');
-    item.innerHTML = `
-      <span class="denom">$${d.toLocaleString('es-CU')}</span>
-      <input type="number" class="bill-input" data-denom="${d}"
-             value="${count}" min="0" step="1" placeholder="0">
-    `;
+    item.innerHTML = `<span class="denom">$${d.toLocaleString('es-CU')}</span><span class="count">×${count}</span>`;
     grid.appendChild(item);
   });
 
@@ -521,13 +518,28 @@ function renderBills() {
     if (count > 0) {
       const item = document.createElement('div');
       item.className = 'bill-item active';
-      item.innerHTML = `
-        <span class="denom">$${d}</span>
-        <input type="number" class="bill-input" data-denom="${d}"
-               value="${count}" min="0" step="1" placeholder="0">
-      `;
+      item.innerHTML = `<span class="denom">$${d}</span><span class="count">×${count}</span>`;
       grid.appendChild(item);
     }
+  });
+}
+
+/* Billetes editables para depósito rápido */
+function renderEditableBills() {
+  const grid = document.getElementById('billsGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  const editableDenoms = [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+  editableDenoms.forEach(d => {
+    const item = document.createElement('div');
+    item.className = 'bill-item';
+    item.innerHTML = `
+      <span class="denom">$${d.toLocaleString('es-CU')}</span>
+      <input type="number" class="bill-input" data-denom="${d}"
+             value="0" min="0" step="1" placeholder="0">
+    `;
+    grid.appendChild(item);
   });
 
   updateBillTotal();
@@ -543,7 +555,6 @@ function updateBillTotal() {
     sum += Number(inp.value || 0) * Number(inp.dataset.denom);
   });
   valEl.textContent = formatMoney(sum);
-  // Resalta el item si tiene billetes
   grid.querySelectorAll('.bill-item').forEach(item => {
     const inp = item.querySelector('.bill-input');
     if (inp) item.classList.toggle('active', Number(inp.value || 0) > 0);
@@ -587,7 +598,6 @@ function quickDeposit() {
     });
     saveState();
     render();
-    // Limpiar inputs después de depositar
     const grid = document.getElementById('billsGrid');
     if (grid) grid.querySelectorAll('.bill-input').forEach(i => i.value = 0);
     updateBillTotal();
@@ -751,7 +761,6 @@ function initPinKeypad() {
     if (num !== undefined) handlePinKey(num);
     else if (action) handlePinKey(action);
   });
-  console.log('PIN keypad vinculado correctamente');
 }
 
 function openPinModal() {
@@ -1060,6 +1069,30 @@ async function cloudBackup() {
 }
 
 /* ============================================================
+   SERVICE WORKER (MODO OFFLINE)
+   ============================================================ */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  let hadController = !!navigator.serviceWorker.controller;
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) {
+      // Nueva versión del SW activa -> recargar una vez para aplicar caché nueva
+      window.location.reload();
+    }
+  });
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(reg => {
+        console.log('Service Worker registrado correctamente');
+        reg.update();
+      })
+      .catch(err => console.warn('Error SW:', err));
+  });
+}
+
+/* ============================================================
    INICIALIZACIÓN Y EVENTOS
    ============================================================ */
 function initApp() {
@@ -1068,6 +1101,7 @@ function initApp() {
   applyTheme();
   renderPinDots();
   initPinKeypad();
+  registerServiceWorker();
 
   document.getElementById('btnDeposit')?.addEventListener('click', () => openModal('deposit'));
   document.getElementById('btnWithdraw')?.addEventListener('click', () => openModal('withdraw'));

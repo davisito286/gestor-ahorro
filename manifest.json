@@ -1,19 +1,25 @@
 {
   "name": "Gestor de Ahorro",
   "short_name": "Ahorro",
-  "description": "Gestor de ahorro en CUP con metas múltiples, voz femenina, temas, fuentes, paletas, logros y modo offline",
-  "start_url": "./index.html",
+  "description": "Gestor de ahorro en CUP con metas múltiples, login, voz femenina, temas, fuentes, paletas, logros y modo offline",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "background_color": "#2d0a4e",
   "theme_color": "#5b1a8a",
-  "orientation": "portrait",
+  "orientation": "portrait-primary",
+  "lang": "es",
+  "dir": "ltr",
+  "categories": ["finance", "productivity", "utilities"],
+  "prefer_related_applications": false,
   "icons": [
-    { "src": "./icon.svg", "sizes": "192x192 512x512 any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "./icon.svg", "sizes": "192x192 512x512 any", "type": "image/svg+xml", "purpose": "maskable" }
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Nuevo depósito", "short_name": "Depósito", "url": "./index.html?action=deposit", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
-    { "name": "Nueva extracción", "short_name": "Extracción", "url": "./index.html?action=withdraw", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+    { "name": "Nuevo depósito", "short_name": "Depósito", "description": "Registrar un depósito rápido", "url": "./index.html?action=deposit", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Nueva extracción", "short_name": "Extracción", "description": "Registrar una extracción rápida", "url": "./index.html?action=withdraw", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

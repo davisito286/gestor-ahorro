@@ -1,7 +1,7 @@
 {
   "name": "Gestor de Ahorro",
   "short_name": "Ahorro",
-  "description": "Gestor de ahorro mensual en CUP con metas, gráficos, billetes, logros, sobres y modo offline",
+  "description": "Gestor de ahorro en CUP con metas múltiples, voz femenina, temas, fuentes, paletas, logros y modo offline",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

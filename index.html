@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Gestor de Ahorro</title>
-<link rel="icon" type="image/svg+xml" href="./icon.svg">
-<link rel="apple-touch-icon" href="./icon.svg">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#5b1a8a">
 <link rel="stylesheet" href="./styles.css">
@@ -14,8 +14,65 @@
 </head>
 <body>
 
-<!-- ===== PANTALLA PIN ===== -->
-<div id="pinScreen">
+<div id="loadingScreen">
+  <div class="loading-content">
+    <div class="loading-wallet">👛</div>
+    <h2 class="loading-title">Gestor de Ahorro</h2>
+    <div class="loading-bar"><div class="loading-bar-fill" id="loadingBarFill"></div></div>
+    <p class="loading-text" id="loadingText">Cargando<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></p>
+  </div>
+</div>
+
+<div id="loginScreen" style="display:none;">
+  <div class="login-box">
+    <div class="login-logo">👛</div>
+    <h2 id="loginTitle">Iniciar sesión</h2>
+    <p class="login-sub" id="loginSub">Ingresa tus credenciales para continuar</p>
+
+    <div id="loginForm">
+      <div class="form-group"><label>Usuario o email</label><input type="text" id="loginUser" placeholder="usuario o email" autocomplete="username" autocapitalize="none"></div>
+      <div class="form-group"><label>Contraseña</label><input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password"></div>
+      <label class="remember-check"><input type="checkbox" id="loginRemember"><span>Recordarme en este dispositivo (30 días)</span></label>
+      <div class="login-error" id="loginError"></div>
+      <button class="btn" id="btnLogin" style="width:100%;margin-top:14px;"><span class="progress-bar"></span>Entrar</button>
+      <button class="btn tiny secondary" id="btnForgotPass" style="width:100%;margin-top:10px;"><span class="progress-bar"></span>¿Olvidaste tu contraseña?</button>
+      <button class="btn tiny secondary" id="btnCreateAccount" style="width:100%;margin-top:10px;display:none;"><span class="progress-bar"></span>Crear cuenta nueva</button>
+    </div>
+
+    <div id="forgotForm" style="display:none;">
+      <p class="login-sub" id="forgotQuestion">Pregunta de seguridad</p>
+      <div class="form-group"><label>Respuesta</label><input type="text" id="forgotAnswer" placeholder="Tu respuesta"></div>
+      <div class="form-group"><label>Nueva contraseña</label><input type="password" id="forgotNewPass" placeholder="••••••••"></div>
+      <div class="form-group"><label>Confirmar contraseña</label><input type="password" id="forgotNewPass2" placeholder="••••••••"></div>
+      <div class="login-error" id="forgotError"></div>
+      <button class="btn" id="btnResetPass" style="width:100%;margin-top:14px;"><span class="progress-bar"></span>Cambiar contraseña</button>
+      <button class="btn tiny secondary" id="btnBackLogin" style="width:100%;margin-top:10px;"><span class="progress-bar"></span>Volver al inicio de sesión</button>
+    </div>
+
+    <div id="createForm" style="display:none;">
+      <p class="login-sub">Crea tu cuenta para proteger tus ahorros</p>
+      <div class="form-group"><label>Usuario (para iniciar sesión)</label><input type="text" id="createUser" placeholder="Ej: juan123" autocapitalize="none"></div>
+      <div class="form-group"><label>Email (opcional, también sirve para entrar)</label><input type="email" id="createEmail" placeholder="juan@ejemplo.com"></div>
+      <div class="form-group"><label>Contraseña (mínimo 4 caracteres)</label><input type="password" id="createPass" placeholder="••••••••"></div>
+      <div class="form-group"><label>Confirmar contraseña</label><input type="password" id="createPass2" placeholder="••••••••"></div>
+      <div class="form-group"><label>Pregunta de seguridad</label>
+        <select id="createSecQ">
+          <option value="mascota">¿Cómo se llamaba tu primera mascota?</option>
+          <option value="ciudad">¿En qué ciudad naciste?</option>
+          <option value="madre">¿Cuál es el nombre de soltera de tu madre?</option>
+          <option value="escuela">¿Cómo se llamaba tu primera escuela?</option>
+          <option value="comida">¿Cuál es tu comida favorita?</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Respuesta de seguridad</label><input type="text" id="createSecA" placeholder="Tu respuesta"></div>
+      <div class="login-error" id="createError"></div>
+      <button class="btn" id="btnCreate" style="width:100%;margin-top:14px;"><span class="progress-bar"></span>Crear cuenta</button>
+      <button class="btn tiny secondary" id="btnSkipCreate" style="width:100%;margin-top:10px;"><span class="progress-bar"></span>Saltar por ahora (usar solo PIN)</button>
+    </div>
+  </div>
+</div>
+
+<div id="pinScreen" style="display:none;">
   <div class="pin-box">
     <h2>🔒 Acceso Protegido</h2>
     <p id="pinSubtitle">Ingresa tu PIN de 4 dígitos</p>
@@ -29,14 +86,16 @@
       <button class="pin-key del" data-action="del">⌫</button><button class="pin-key" data-num="0">0</button><button class="pin-key" data-action="clear">C</button>
     </div>
     <div class="pin-error" id="pinError"></div>
-    <button class="btn secondary" id="btnBiometric" style="display:none;margin-top:14px;width:100%;">
-      <span class="progress-bar"></span>👆 Desbloquear con huella / rostro
+    <button class="btn secondary biometric-btn" id="btnBiometric" style="display:none;margin-top:14px;width:100%;">
+      <span class="progress-bar"></span>
+      <span class="bio-icon" id="bioIcon">👆</span>
+      <span id="bioText">Desbloquear con biometría</span>
     </button>
+    <p class="pin-hint">💡 También puedes usar el teclado de tu laptop</p>
   </div>
 </div>
 
-<!-- ===== APP PRINCIPAL ===== -->
-<div id="app">
+<div id="app" style="display:none;">
   <button class="eye-btn" id="btnDiscreet" title="Modo discreto">👁️</button>
 
   <div class="header">
@@ -56,7 +115,6 @@
     </div>
   </div>
 
-  <!-- Banner ahorro programado -->
   <div class="recurring-banner" id="recurringBanner" style="display:none;">
     <span id="recurringText">💰 Ahorro programado pendiente</span>
     <div style="display:flex;gap:8px;">
@@ -65,7 +123,6 @@
     </div>
   </div>
 
-  <!-- Metas -->
   <div class="goal-section">
     <div class="goal-header">
       <div class="goal-title">🎯 Metas de Ahorro</div>
@@ -80,6 +137,7 @@
         <div class="goal-name" id="goalName">Sin meta definida</div>
         <div class="goal-info" id="goalInfo">¡Establece una meta para motivarte!</div>
         <div class="goal-percent" id="goalPercent">0%</div>
+        <div class="goal-eta" id="goalEta"></div>
       </div>
     </div>
     <div class="goals-list" id="goalsList"></div>
@@ -97,20 +155,17 @@
     <div class="value" id="weekTotal">$0 CUP</div>
   </div>
 
-  <!-- Logros -->
   <div class="achievements-section">
     <h3>🏅 Logros</h3>
     <div class="achievements-grid" id="achievementsGrid"></div>
   </div>
 
-  <!-- Heatmap -->
   <div class="heatmap-section">
     <h3>📅 Calendario de Ahorro (último año)</h3>
     <div class="heatmap-wrapper"><div class="heatmap" id="heatmap"></div></div>
     <div class="heatmap-legend">Menos <span class="hm-cell l0"></span><span class="hm-cell l1"></span><span class="hm-cell l2"></span><span class="hm-cell l3"></span><span class="hm-cell l4"></span> Más</div>
   </div>
 
-  <!-- Sobres -->
   <div class="sobres-section">
     <div class="chart-header">
       <h3>🗂️ Sobres de Ahorro</h3>
@@ -120,7 +175,6 @@
     <div class="chart-container small"><canvas id="sobresChart"></canvas></div>
   </div>
 
-  <!-- Evolución -->
   <div class="chart-section">
     <div class="chart-header">
       <h3>📈 Evolución Mensual</h3>
@@ -137,7 +191,6 @@
     <div class="chart-container"><canvas id="typeChart"></canvas></div>
   </div>
 
-  <!-- Deudas -->
   <div class="debts-section">
     <div class="chart-header">
       <h3>🧾 Deudas y Préstamos</h3>
@@ -146,7 +199,6 @@
     <div class="debts-list" id="debtsList"></div>
   </div>
 
-  <!-- Simulador -->
   <div class="simulator-section">
     <h3>💰 Simulador de Intereses</h3>
     <p class="sim-desc">Calcula cuánto crecería tu dinero con interés compuesto</p>
@@ -160,19 +212,11 @@
     <div class="sim-result" id="simResult"></div>
   </div>
 
-  <!-- Filtros -->
   <div class="filter-section">
     <div class="filter-row">
       <input type="text" id="searchInput" class="filter-input" placeholder="🔍 Buscar por nota o monto...">
-      <select id="typeFilter" class="filter-select">
-        <option value="all">Todos</option><option value="deposit">Solo depósitos</option><option value="withdraw">Solo extracciones</option>
-      </select>
-      <select id="sortSelect" class="filter-select">
-        <option value="recent">Más recientes</option>
-        <option value="old">Más antiguos</option>
-        <option value="high">Mayor monto</option>
-        <option value="low">Menor monto</option>
-      </select>
+      <select id="typeFilter" class="filter-select"><option value="all">Todos</option><option value="deposit">Solo depósitos</option><option value="withdraw">Solo extracciones</option></select>
+      <select id="sortSelect" class="filter-select"><option value="recent">Más recientes</option><option value="old">Más antiguos</option><option value="high">Mayor monto</option><option value="low">Menor monto</option></select>
       <input type="date" id="dateFrom" class="filter-input" title="Desde">
       <input type="date" id="dateTo" class="filter-input" title="Hasta">
     </div>
@@ -180,7 +224,6 @@
 
   <div class="months-grid" id="monthsGrid"></div>
 
-  <!-- Billetes -->
   <div class="bills-section">
     <h3>💵 Desglose de Billetes Actual</h3>
     <div class="bills-grid" id="currentBillsGrid"></div>
@@ -191,7 +234,6 @@
     <button class="btn" id="btnQuickDeposit" style="margin-top:14px;width:100%;"><span class="progress-bar"></span>💰 Depositar este total</button>
   </div>
 
-  <!-- Papelera -->
   <div class="trash-section" id="trashSection" style="display:none;">
     <div class="trash-header">
       <h3>🗑️ Papelera (<span id="trashCount">0</span>)</h3>
@@ -205,62 +247,53 @@
   </div>
 </div>
 
-<!-- ===== MODAL CONFIGURACIÓN (ENGRANAJE ⚙️) ===== -->
 <div class="modal-overlay" id="settingsModalOverlay">
   <div class="modal modal-settings">
     <h3>⚙️ Configuración y Ajustes</h3>
-    <p class="sub">Apariencia, letra, colores, voz, respaldo, nube, perfiles y seguridad</p>
+    <p class="sub">Apariencia, idioma, voz, respaldo, nube, perfiles y seguridad</p>
 
     <div class="settings-group">
       <h4>🎨 Apariencia, Letra y Colores</h4>
-
       <div class="config-item">
-        <div class="config-info">
-          <div class="config-title">🌓 Tema visual</div>
-          <div class="config-desc" id="themeStatusDesc">Tema actual: Oscuro</div>
-        </div>
+        <div class="config-info"><div class="config-title">🌓 Tema visual</div><div class="config-desc" id="themeStatusDesc">Tema actual: Oscuro</div></div>
         <select id="themeSelect" class="year-select" style="min-width:140px;">
-          <option value="dark">Oscuro 🌙</option>
-          <option value="light">Claro ☀️</option>
-          <option value="amoled">AMOLED Negro ⚫</option>
-          <option value="ocean">Océano 🌊</option>
-          <option value="emerald">Esmeralda 🌿</option>
-          <option value="sunset">Atardecer 🌅</option>
+          <option value="dark">Oscuro 🌙</option><option value="light">Claro ☀️</option><option value="amoled">AMOLED ⚫</option>
+          <option value="ocean">Océano 🌊</option><option value="emerald">Esmeralda 🌿</option><option value="sunset">Atardecer 🌅</option>
         </select>
       </div>
-
-      <!-- Selector de tipo de letra -->
       <div class="config-item">
-        <div class="config-info">
-          <div class="config-title">🔤 Tipo de letra</div>
-          <div class="config-desc">Elige la fuente que más te guste</div>
-        </div>
+        <div class="config-info"><div class="config-title">🔤 Tipo de letra</div><div class="config-desc">Elige la fuente que más te guste</div></div>
         <div style="display:flex;align-items:center;gap:8px;">
           <select id="fontSelect" class="year-select" style="min-width:165px;"></select>
           <span id="fontPreview" class="font-preview">Aa 123 $</span>
         </div>
       </div>
-
-      <!-- Paleta de colores -->
       <div class="config-item" style="flex-direction:column;align-items:stretch;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <div class="config-info">
-            <div class="config-title">🎨 Paleta de colores</div>
-            <div class="config-desc">Elige un estilo o personaliza los colores</div>
-          </div>
+          <div class="config-info"><div class="config-title">🎨 Paleta de colores</div><div class="config-desc">Elige un estilo o personaliza</div></div>
           <button class="btn tiny secondary" id="btnResetColors"><span class="progress-bar"></span>Restablecer</button>
         </div>
         <div class="palette-swatches" id="paletteSwatches"></div>
         <div style="display:flex;gap:12px;margin-top:10px;align-items:center;flex-wrap:wrap;">
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
-            Principal: <input type="color" id="colorPrimary" class="color-input" value="#8b2fc9">
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
-            Secundario: <input type="color" id="colorSecondary" class="color-input" value="#d946a8">
-          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">Principal: <input type="color" id="colorPrimary" class="color-input" value="#8b2fc9"></label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">Secundario: <input type="color" id="colorSecondary" class="color-input" value="#d946a8"></label>
         </div>
       </div>
+    </div>
 
+    <div class="settings-group">
+      <h4>🌍 Idioma</h4>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">🗣️ Idioma de la interfaz</div><div class="config-desc" id="langDesc">Idioma actual: Español</div></div>
+        <select id="langSelect" class="year-select" style="min-width:140px;">
+          <option value="es">🇪🇸 Español</option>
+          <option value="en">🇬🇧 English</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <h4>🔊 Sonido y Voz</h4>
       <div class="config-item">
         <div class="config-info"><div class="config-title">🔊 Sonidos de botones</div><div class="config-desc">Sonido suave al presionar botones</div></div>
         <button class="btn tiny secondary" id="btnSoundToggle"><span class="progress-bar"></span>Activado</button>
@@ -277,11 +310,19 @@
         </div>
       </div>
       <div class="config-item">
+        <div class="config-info"><div class="config-title">🧪 Diagnóstico de voz</div><div class="config-desc" id="voiceDiagDesc">Pulsa para probar y diagnosticar</div></div>
+        <button class="btn tiny secondary" id="btnVoiceDiag"><span class="progress-bar"></span>Probar</button>
+      </div>
+      <div class="config-item">
         <div class="config-info"><div class="config-title">👁️ Modo discreto</div><div class="config-desc">Oculta los montos en pantalla</div></div>
         <button class="btn tiny secondary" id="btnDiscreetToggle"><span class="progress-bar"></span>Desactivado</button>
       </div>
       <div class="config-item">
-        <div class="config-info"><div class="config-title">🖥️ Fuente grande</div><div class="config-desc">Texto más grande para mejor lectura</div></div>
+        <div class="config-info"><div class="config-title">📳 Vibración (móvil)</div><div class="config-desc">Vibración corta al pulsar botones</div></div>
+        <button class="btn tiny secondary" id="btnVibrationToggle"><span class="progress-bar"></span>Activado</button>
+      </div>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">🖥️ Fuente grande</div><div class="config-desc">Texto más grande</div></div>
         <button class="btn tiny secondary" id="btnLargeFont"><span class="progress-bar"></span>Desactivado</button>
       </div>
       <div class="config-item">
@@ -292,7 +333,7 @@
 
     <div class="settings-group">
       <h4>💾 Respaldo de Datos</h4>
-      <p class="backup-desc">Descarga una copia de seguridad o restaura desde un archivo.</p>
+      <p class="backup-desc">Descarga una copia o restaura desde un archivo.</p>
       <div class="backup-actions">
         <button class="btn" id="btnExport"><span class="progress-bar"></span>📥 Exportar JSON</button>
         <button class="btn secondary" id="btnImport"><span class="progress-bar"></span>📤 Importar JSON</button>
@@ -312,7 +353,7 @@
     <div class="settings-group">
       <h4>📅 Ahorro programado recurrente</h4>
       <div class="config-item">
-        <div class="config-info"><div class="config-title">Activar recordatorio semanal</div><div class="config-desc">Te avisa y permite registrar el monto programado</div></div>
+        <div class="config-info"><div class="config-title">Activar recordatorio semanal</div><div class="config-desc">Te avisa y permite registrar</div></div>
         <button class="btn tiny secondary" id="btnRecToggle"><span class="progress-bar"></span>Desactivado</button>
       </div>
       <div class="form-group"><label>Día de la semana</label>
@@ -321,20 +362,24 @@
           <option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option>
         </select>
       </div>
-      <div class="form-group"><label>Monto a ahorrar (CUP)</label><input type="number" id="recAmount" placeholder="500" min="0.01" step="0.01"></div>
-      <div class="form-group"><label>Sobre / Categoría</label><select id="recCategory"></select></div>
+      <div class="form-group"><label>Monto (CUP)</label><input type="number" id="recAmount" placeholder="500" min="0.01" step="0.01"></div>
+      <div class="form-group"><label>Sobre</label><select id="recCategory"></select></div>
       <button class="btn tiny" id="btnSaveRecurring"><span class="progress-bar"></span>Guardar programación</button>
     </div>
 
     <div class="settings-group">
-      <h4>🛠️ Configuración General y Seguridad</h4>
+      <h4>🛠️ Seguridad y Cuenta</h4>
       <div class="config-item">
         <div class="config-info"><div class="config-title">🔔 Recordatorio diario</div><div class="config-desc">Avisarte si no has ahorrado hoy</div></div>
         <button class="btn tiny secondary" id="btnNotify"><span class="progress-bar"></span>Activar</button>
       </div>
       <div class="config-item">
-        <div class="config-info"><div class="config-title">☁️ Sincronizar con la nube</div><div class="config-desc">Google Drive, Dropbox, OneDrive, WebDAV, GitHub o URL</div></div>
+        <div class="config-info"><div class="config-title">☁️ Sincronizar con la nube</div><div class="config-desc">Drive, Dropbox, OneDrive, WebDAV, Gist, URL</div></div>
         <button class="btn tiny secondary" id="btnCloudSync"><span class="progress-bar"></span>Configurar</button>
+      </div>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">🔄 Sincronización automática</div><div class="config-desc">Sube y descarga al recuperar conexión</div></div>
+        <button class="btn tiny secondary" id="btnAutoSyncToggle"><span class="progress-bar"></span>Desactivado</button>
       </div>
       <div class="config-item">
         <div class="config-info"><div class="config-title">👥 Gestionar perfiles</div><div class="config-desc">Múltiples usuarios en este dispositivo</div></div>
@@ -349,11 +394,15 @@
         <button class="btn tiny secondary" id="btnOpenPinFromSettings"><span class="progress-bar"></span>Cambiar</button>
       </div>
       <div class="config-item">
-        <div class="config-info"><div class="config-title">👆 Huella / Rostro (Biometría)</div><div class="config-desc">Desbloqueo rápido con WebAuthn</div></div>
+        <div class="config-info"><div class="config-title">👤 Cuenta de usuario</div><div class="config-desc" id="accountStatusDesc">Sin cuenta configurada</div></div>
+        <button class="btn tiny secondary" id="btnAccountManage"><span class="progress-bar"></span>Gestionar</button>
+      </div>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">👆 Huella / Rostro</div><div class="config-desc" id="bioStatusDesc">Biometría del dispositivo</div></div>
         <button class="btn tiny secondary" id="btnBiometricToggle"><span class="progress-bar"></span>Activar</button>
       </div>
       <div class="config-item">
-        <div class="config-info"><div class="config-title">🔒 Auto-bloqueo (min)</div><div class="config-desc">Bloquear tras inactividad (0 = desactivado)</div></div>
+        <div class="config-info"><div class="config-title">🔒 Auto-bloqueo (min)</div><div class="config-desc">Bloquear tras inactividad</div></div>
         <select id="autolockSelect" class="year-select" style="min-width:100px;">
           <option value="0">Desactivado</option><option value="1">1 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option>
         </select>
@@ -361,6 +410,10 @@
       <div class="config-item">
         <div class="config-info"><div class="config-title">🆘 PIN de pánico</div><div class="config-desc">PIN alternativo que muestra datos vacíos</div></div>
         <button class="btn tiny secondary" id="btnPanicPin"><span class="progress-bar"></span>Configurar</button>
+      </div>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">🚪 Cerrar sesión</div><div class="config-desc">Salir de la cuenta y volver al login</div></div>
+        <button class="btn tiny danger" id="btnLogout"><span class="progress-bar"></span>Cerrar sesión</button>
       </div>
     </div>
 
@@ -370,7 +423,6 @@
   </div>
 </div>
 
-<!-- ===== MODAL DEPÓSITO / EXTRACCIÓN ===== -->
 <div class="modal-overlay" id="modalOverlay">
   <div class="modal">
     <h3 id="modalTitle">Nuevo Depósito</h3>
@@ -397,7 +449,21 @@
   </div>
 </div>
 
-<!-- ===== MODAL CAMBIAR PIN ===== -->
+<div class="modal-overlay" id="editModalOverlay">
+  <div class="modal">
+    <h3 id="editModalTitle">✏️ Editar movimiento</h3>
+    <p class="sub">Cambia los datos sin borrar y volver a crear</p>
+    <div class="form-group"><label>Monto (CUP)</label><input type="number" id="editAmount" min="0.01" step="0.01"></div>
+    <div class="form-group"><label>Fecha</label><input type="date" id="editDate"></div>
+    <div class="form-group"><label>Categoría / Sobre</label><select id="editCategory"></select></div>
+    <div class="form-group"><label>Nota</label><input type="text" id="editNote" placeholder="Nota"></div>
+    <div class="modal-actions">
+      <button class="btn secondary" id="btnCancelEdit"><span class="progress-bar"></span>Cancelar</button>
+      <button class="btn" id="btnSaveEdit"><span class="progress-bar"></span>Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="pinModalOverlay">
   <div class="modal">
     <h3>🔑 Cambiar PIN</h3>
@@ -412,7 +478,6 @@
   </div>
 </div>
 
-<!-- ===== MODAL METAS ===== -->
 <div class="modal-overlay" id="goalModalOverlay">
   <div class="modal">
     <h3>🎯 Gestionar Metas de Ahorro</h3>
@@ -420,6 +485,7 @@
     <div id="goalModalList" class="goals-modal-list"></div>
     <div class="form-group"><label>Nombre de nueva meta</label><input type="text" id="newGoalName" placeholder="Ej: Viaje, Emergencia, Casa"></div>
     <div class="form-group"><label>Monto objetivo (CUP)</label><input type="number" id="goalInput" placeholder="10000" min="0.01" step="0.01"></div>
+    <div class="form-group"><label>Fecha límite (opcional)</label><input type="date" id="goalDeadline"></div>
     <div class="modal-actions">
       <button class="btn secondary" id="btnCancelGoalModal"><span class="progress-bar"></span>Cerrar</button>
       <button class="btn" id="btnConfirmGoalModal"><span class="progress-bar"></span>➕ Agregar meta</button>
@@ -427,7 +493,6 @@
   </div>
 </div>
 
-<!-- ===== MODAL PERFILES ===== -->
 <div class="modal-overlay" id="profilesModalOverlay">
   <div class="modal">
     <h3>👥 Perfiles</h3>
@@ -442,7 +507,35 @@
   </div>
 </div>
 
-<!-- ===== MODAL CLOUD ===== -->
+<div class="modal-overlay" id="accountModalOverlay">
+  <div class="modal">
+    <h3>👤 Gestionar Cuenta</h3>
+    <p class="sub">Crea o actualiza tu cuenta de usuario</p>
+    <div id="accountInfo" style="margin-bottom:16px;"></div>
+    <div id="accountCreateForm">
+      <div class="form-group"><label>Usuario</label><input type="text" id="accUser" placeholder="usuario" autocapitalize="none"></div>
+      <div class="form-group"><label>Email (opcional)</label><input type="email" id="accEmail" placeholder="correo@ejemplo.com"></div>
+      <div class="form-group"><label>Contraseña</label><input type="password" id="accPass" placeholder="••••••••"></div>
+      <div class="form-group"><label>Confirmar contraseña</label><input type="password" id="accPass2" placeholder="••••••••"></div>
+      <div class="form-group"><label>Pregunta de seguridad</label>
+        <select id="accSecQ">
+          <option value="mascota">¿Cómo se llamaba tu primera mascota?</option>
+          <option value="ciudad">¿En qué ciudad naciste?</option>
+          <option value="madre">¿Cuál es el nombre de soltera de tu madre?</option>
+          <option value="escuela">¿Cómo se llamaba tu primera escuela?</option>
+          <option value="comida">¿Cuál es tu comida favorita?</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Respuesta de seguridad</label><input type="text" id="accSecA" placeholder="Respuesta"></div>
+      <div class="login-error" id="accountError"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn secondary" id="btnCloseAccount"><span class="progress-bar"></span>Cerrar</button>
+      <button class="btn" id="btnSaveAccount"><span class="progress-bar"></span>Guardar cuenta</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="cloudModalOverlay">
   <div class="modal">
     <h3>☁️ Sincronización en la Nube</h3>
@@ -453,32 +546,32 @@
         <option value="google_drive">Google Drive</option>
         <option value="dropbox">Dropbox</option>
         <option value="onedrive">OneDrive (Microsoft)</option>
-        <option value="webdav">WebDAV / Nextcloud / OwnCloud</option>
+        <option value="webdav">WebDAV / Nextcloud</option>
         <option value="github_gist">GitHub Gist</option>
         <option value="custom_url">Servidor propio / URL personalizada</option>
       </select>
     </div>
     <div id="cloudFieldsGoogle" class="cloud-fields">
-      <div class="form-group"><label>Client ID de Google</label><input type="text" id="googleClientId" placeholder="Tu Client ID de Google Cloud"></div>
+      <div class="form-group"><label>Client ID de Google</label><input type="text" id="googleClientId" placeholder="Client ID de Google Cloud"></div>
     </div>
     <div id="cloudFieldsDropbox" class="cloud-fields" style="display:none;">
       <div class="form-group"><label>Token de acceso de Dropbox</label><input type="text" id="dropboxToken" placeholder="sl.xxxxx..."></div>
     </div>
     <div id="cloudFieldsOneDrive" class="cloud-fields" style="display:none;">
-      <div class="form-group"><label>Client ID de Microsoft</label><input type="text" id="onedriveClientId" placeholder="Tu Client ID de Azure App"></div>
+      <div class="form-group"><label>Client ID de Microsoft</label><input type="text" id="onedriveClientId" placeholder="Client ID de Azure App"></div>
     </div>
     <div id="cloudFieldsWebdav" class="cloud-fields" style="display:none;">
-      <div class="form-group"><label>URL WebDAV / Nextcloud</label><input type="text" id="webdavUrl" placeholder="https://tu-servidor.com/remote.php/dav/files/usuario/ahorro.json"></div>
+      <div class="form-group"><label>URL WebDAV / Nextcloud</label><input type="text" id="webdavUrl" placeholder="https://tu-servidor.com/..."></div>
       <div class="form-group"><label>Usuario</label><input type="text" id="webdavUser" placeholder="usuario"></div>
       <div class="form-group"><label>Contraseña</label><input type="password" id="webdavPass" placeholder="••••••••"></div>
     </div>
     <div id="cloudFieldsGist" class="cloud-fields" style="display:none;">
-      <div class="form-group"><label>Token personal de GitHub (permiso gist)</label><input type="password" id="gistToken" placeholder="ghp_xxxxxxxxxxxx"></div>
+      <div class="form-group"><label>Token GitHub (permiso gist)</label><input type="password" id="gistToken" placeholder="ghp_xxxxxxxxxxxx"></div>
       <div class="form-group"><label>ID del Gist (opcional)</label><input type="text" id="gistId" placeholder="Vacío para crear uno nuevo"></div>
     </div>
     <div id="cloudFieldsCustom" class="cloud-fields" style="display:none;">
-      <div class="form-group"><label>URL de tu servidor (GET/POST JSON)</label><input type="text" id="customUrl" placeholder="https://mi-servidor.com/api/ahorro"></div>
-      <div class="form-group"><label>Clave / Token (opcional)</label><input type="text" id="customToken" placeholder="Bearer ..."></div>
+      <div class="form-group"><label>URL del servidor</label><input type="text" id="customUrl" placeholder="https://mi-servidor.com/api/ahorro"></div>
+      <div class="form-group"><label>Token (opcional)</label><input type="text" id="customToken" placeholder="Bearer ..."></div>
     </div>
     <div class="modal-actions" style="flex-wrap:wrap;">
       <button class="btn secondary" id="btnCloseCloud"><span class="progress-bar"></span>Cerrar</button>
@@ -488,12 +581,14 @@
   </div>
 </div>
 
-<!-- ===== MODAL NUEVO SOBRE ===== -->
 <div class="modal-overlay" id="sobreModalOverlay">
   <div class="modal">
     <h3>🗂️ Nuevo Sobre</h3>
     <p class="sub">Crea una categoría para organizar tus ahorros</p>
     <div class="form-group"><label>Nombre del sobre</label><input type="text" id="newSobreName" placeholder="Ej: Emergencia, Viaje, Casa"></div>
+    <div class="form-group"><label>Emoji (opcional)</label>
+      <input type="text" id="newSobreEmoji" placeholder="🏠 ✈️ 🎓 🚗 💊 💰" maxlength="4" style="text-align:center;font-size:22px;">
+    </div>
     <div class="modal-actions">
       <button class="btn secondary" id="btnCancelSobre"><span class="progress-bar"></span>Cancelar</button>
       <button class="btn" id="btnSaveSobre"><span class="progress-bar"></span>Crear</button>
@@ -501,15 +596,13 @@
   </div>
 </div>
 
-<!-- ===== MODAL NUEVA DEUDA ===== -->
 <div class="modal-overlay" id="debtModalOverlay">
   <div class="modal">
     <h3>🧾 Nueva Deuda / Préstamo</h3>
     <p class="sub">Registra dinero que debes o te deben</p>
     <div class="form-group"><label>Nombre / Descripción</label><input type="text" id="debtName" placeholder="Ej: Préstamo a Juan"></div>
     <div class="form-group"><label>Monto (CUP)</label><input type="number" id="debtAmount" placeholder="1000" min="0.01" step="0.01"></div>
-    <div class="form-group">
-      <label>Tipo</label>
+    <div class="form-group"><label>Tipo</label>
       <select id="debtType"><option value="debo">Yo debo (🔴)</option><option value="medeben">Me deben (🟢)</option></select>
     </div>
     <div class="modal-actions">
@@ -519,7 +612,6 @@
   </div>
 </div>
 
-<!-- ===== MODAL WRAPPED ===== -->
 <div class="modal-overlay" id="wrappedModalOverlay">
   <div class="modal" style="max-width:420px;">
     <h3>🎁 Tu Wrapped Anual</h3>

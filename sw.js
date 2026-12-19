@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gestor-ahorro-v6';
+const CACHE_NAME = 'gestor-ahorro-v8';
 const CORE_ASSETS = ['./', './index.html', './styles.css', './script.js', './manifest.json', './icon.svg'];
 const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',

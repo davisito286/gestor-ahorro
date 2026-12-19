@@ -1,5 +1,5 @@
 /* ============================================================
-   GESTOR DE AHORRO V6
+   GESTOR DE AHORRO V8
    ============================================================ */
 const STORAGE_KEY_PREFIX = 'ahorro_data_v2_';
 const PROFILES_KEY = 'ahorro_profiles_v2';
@@ -9,15 +9,19 @@ const ENCRYPTED_KEY = 'ahorro_encrypted_v2';
 const NOTIFY_KEY = 'ahorro_notify_v2';
 const SOUND_KEY = 'ahorro_sound_v1';
 const VOICE_KEY = 'ahorro_voice_v1';
+const VOICE_NAME_KEY = 'ahorro_voice_name';
 const DISCREET_KEY = 'ahorro_discreet_v1';
 const AUTOLOCK_KEY = 'ahorro_autolock_v1';
 const PANIC_PIN_KEY = 'ahorro_panic_pin_v1';
 const ACH_SEEN_KEY = 'ahorro_ach_seen_v1';
 const RATES_KEY = 'ahorro_rates_v1';
-const FONT_KEY = 'ahorro_large_font_v1';
+const LARGE_KEY = 'ahorro_large_font_v1';
+const FAMILY_KEY = 'ahorro_family_v1';
+const PALETTE_KEY = 'ahorro_palette_v1';
 const CONTRAST_KEY = 'ahorro_contrast_v1';
+const BIO_KEY = 'ahorro_bio_v1';
 
-let state = { deposits: [], trash: [], goal: 0, categories: ['General'], debts: [] };
+let state = { deposits: [], trash: [], goal: 0, goals: [], categories: ['General'], debts: [], recurring: { enabled: false, day: 5, amount: 0, category: 'General', lastRun: '' } };
 let profiles = {};
 let activeProfileId = 'principal';
 let currentPin = '9811';
@@ -27,22 +31,20 @@ let pinAttempts = 0;
 let chartInstance = null;
 let typeChartInstance = null;
 let sobresChartInstance = null;
-let currentFilter = { search: '', type: 'all', year: 'all' };
+let currentFilter = { search: '', type: 'all', year: 'all', sort: 'recent', dateFrom: '', dateTo: '' };
 let audioCtx = null;
 let compareYear = false;
 let panicMode = false;
 let autoLockTimer = null;
 let pendingAction = null;
+let displayedBalance = 0;
+let cachedVoices = [];
 
-const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
-  'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
 /* ============ SONIDO Y VOZ ============ */
 function getAudioCtx() {
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (Ctx) audioCtx = new Ctx();
-  }
+  if (!audioCtx) { const Ctx = window.AudioContext || window.webkitAudioContext; if (Ctx) audioCtx = new Ctx(); }
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
 }
@@ -62,12 +64,53 @@ function isVoiceEnabled() { return localStorage.getItem(VOICE_KEY) !== 'false'; 
 function playButtonSound() { if (isSoundEnabled()) playTone(680, 0, 0.06, 'triangle', 0.08); }
 function playDepositSound() {
   if (!isSoundEnabled()) return;
-  playTone(523.25, 0, 0.12); playTone(659.25, 0.1, 0.12);
-  playTone(783.99, 0.2, 0.18); playTone(1046.5, 0.3, 0.3);
+  playTone(523.25, 0, 0.12); playTone(659.25, 0.1, 0.12); playTone(783.99, 0.2, 0.18); playTone(1046.5, 0.3, 0.3);
 }
 function playWithdrawSound() {
   if (!isSoundEnabled()) return;
   playTone(659.25, 0, 0.12, 'triangle'); playTone(523.25, 0.11, 0.14, 'triangle'); playTone(392, 0.23, 0.25, 'triangle');
+}
+
+const FEMALE_NAMES = ['mónica','monica','paulina','helena','laura','sabina','lucía','lucia','carmen','marina','marisol','isabela','ángela','angela','elena','marta','maría','maria','sofía','sofia','lorena','valentina','camila','andrea','claudia','fernanda','ximena','patricia','verónica','veronica','dalia','irene','conchita','esperanza','penélope','penelope','luciana','estela','miriam','cristina','rosa','pilar','catalina','abril','linda','zira','samantha'];
+const MALE_NAMES = ['diego','jorge','juan','carlos','pablo','enrique','raul','raúl','miguel','alvaro','álvaro','jose','josé','pedro','luis','mario','francisco','javier','sergio'];
+
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  cachedVoices = window.speechSynthesis.getVoices() || [];
+  return cachedVoices;
+}
+function pickSpanishFemaleVoice() {
+  const voices = cachedVoices.length ? cachedVoices : loadVoices();
+  const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
+  if (!esVoices.length) return null;
+  const score = (v) => {
+    let s = 0;
+    const name = (v.name || '').toLowerCase();
+    const lang = (v.lang || '').toLowerCase();
+    if (lang === 'es-cu') s += 100;
+    else if (lang.startsWith('es-419') || lang === 'es-us') s += 85;
+    else if (lang.startsWith('es-mx') || lang.startsWith('es-ar') || lang.startsWith('es-co') || lang.startsWith('es-cl') || lang.startsWith('es-ve')) s += 75;
+    else if (lang.startsWith('es-es')) s += 60;
+    if (FEMALE_NAMES.some(n => name.includes(n))) s += 70;
+    if (MALE_NAMES.some(n => name.includes(n))) s -= 120;
+    if (v.localService) s += 15;
+    return s;
+  };
+  esVoices.sort((a, b) => score(b) - score(a));
+  return esVoices[0];
+}
+function populateVoiceSelect() {
+  const sel = document.getElementById('voiceSelect'); if (!sel) return;
+  const voices = cachedVoices.length ? cachedVoices : loadVoices();
+  const esVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('es'));
+  sel.innerHTML = '<option value="">Automática (femenina)</option>';
+  esVoices.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v.name; opt.textContent = `${v.name} (${v.lang})`;
+    sel.appendChild(opt);
+  });
+  const saved = localStorage.getItem(VOICE_NAME_KEY) || '';
+  if (saved && esVoices.some(v => v.name === saved)) sel.value = saved;
 }
 function speakText(text) {
   if (!isVoiceEnabled()) return;
@@ -75,19 +118,28 @@ function speakText(text) {
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'es-ES'; u.rate = 1; u.pitch = 1;
-    const voices = window.speechSynthesis.getVoices();
-    const es = voices.find(v => v.lang.toLowerCase().startsWith('es-cu')) || voices.find(v => v.lang.toLowerCase().startsWith('es'));
-    if (es) u.voice = es;
+    u.rate = 0.95; u.pitch = 1.18; u.volume = 1;
+    const savedName = localStorage.getItem(VOICE_NAME_KEY) || '';
+    let voice = savedName ? cachedVoices.find(v => v.name === savedName) : null;
+    if (!voice) voice = pickSpanishFemaleVoice();
+    if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'es-ES';
     window.speechSynthesis.speak(u);
-  } catch (e) {}
+  } catch (e) { console.warn('Voz no disponible', e); }
 }
+if ('speechSynthesis' in window) {
+  loadVoices();
+  window.speechSynthesis.addEventListener('voiceschanged', () => { loadVoices(); populateVoiceSelect(); });
+}
+
 function updateSoundButtonsUI() {
   const s = document.getElementById('btnSoundToggle'); if (s) s.textContent = isSoundEnabled() ? 'Activado' : 'Desactivado';
   const v = document.getElementById('btnVoiceToggle'); if (v) v.textContent = isVoiceEnabled() ? 'Activado' : 'Desactivado';
   const d = document.getElementById('btnDiscreetToggle'); if (d) d.textContent = document.body.classList.contains('discreet') ? 'Activado' : 'Desactivado';
   const lf = document.getElementById('btnLargeFont'); if (lf) lf.textContent = document.body.classList.contains('large-font') ? 'Activado' : 'Desactivado';
   const hc = document.getElementById('btnHighContrast'); if (hc) hc.textContent = document.body.classList.contains('high-contrast') ? 'Activado' : 'Desactivado';
+  const rt = document.getElementById('btnRecToggle'); if (rt) rt.textContent = state.recurring?.enabled ? 'Activado' : 'Desactivado';
+  const bt = document.getElementById('btnBiometricToggle');
+  if (bt) bt.textContent = localStorage.getItem(BIO_KEY + '_' + activeProfileId) ? 'Desactivar' : 'Activar';
 }
 
 /* ============ CONFETI ============ */
@@ -109,12 +161,9 @@ function launchConfetti() {
 }
 
 /* ============ UTILIDADES ============ */
-function formatMoney(n) { return n.toLocaleString('es-CU') + ' CUP'; }
-function formatMoneyShort(n) { return n.toLocaleString('es-CU'); }
-function formatDate(iso) {
-  const d = new Date(iso + 'T00:00:00');
-  return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-}
+function formatMoney(n) { return Number(n).toLocaleString('es-CU', { maximumFractionDigits: 2 }) + ' CUP'; }
+function formatMoneyShort(n) { return Number(n).toLocaleString('es-CU', { maximumFractionDigits: 2 }); }
+function formatDate(iso) { return new Date(iso + 'T00:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }); }
 function getWeekRange(date) {
   const d = new Date(date), day = d.getDay() || 7;
   const start = new Date(d); start.setDate(d.getDate() - day + 1);
@@ -126,6 +175,10 @@ function encryptData(data, pin) { return (typeof CryptoJS === 'undefined') ? JSO
 function decryptData(c, pin) {
   if (typeof CryptoJS === 'undefined') { try { return JSON.parse(c); } catch { return null; } }
   try { return JSON.parse(CryptoJS.AES.decrypt(c, pin).toString(CryptoJS.enc.Utf8)); } catch { return null; }
+}
+function currentFontFamily() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--font-main').trim();
+  return v || "'Outfit', sans-serif";
 }
 
 /* ============ PERFILES Y ESTADO ============ */
@@ -140,6 +193,9 @@ function loadProfiles() {
 }
 function saveProfiles() { localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)); }
 
+function defaultState() {
+  return { deposits: [], trash: [], goal: 0, goals: [{ id: 'g_main', name: 'Meta Principal', target: 0 }], categories: ['General'], debts: [], recurring: { enabled: false, day: 5, amount: 0, category: 'General', lastRun: '' } };
+}
 function loadState() {
   const key = STORAGE_KEY_PREFIX + activeProfileId;
   try {
@@ -152,39 +208,46 @@ function loadState() {
         state.deposits = parsed.deposits || [];
         state.trash = parsed.trash || [];
         state.goal = parsed.goal || 0;
+        state.goals = parsed.goals || [];
         state.categories = parsed.categories || ['General'];
         state.debts = parsed.debts || [];
+        state.recurring = parsed.recurring || { enabled: false, day: 5, amount: 0, category: 'General', lastRun: '' };
       }
-      // Migración: categorías por defecto en depósitos viejos
       state.deposits.forEach(d => { if (!d.category) d.category = 'General'; });
+      if (!state.goals.length) {
+        state.goals.push({ id: 'g_main', name: 'Meta Principal', target: state.goal || 0 });
+      }
     } else {
-      state = { deposits: [], trash: [], goal: 0, categories: ['General'], debts: [] };
+      state = defaultState();
     }
     currentPin = profiles[activeProfileId]?.pin || '9811';
-  } catch { state = { deposits: [], trash: [], goal: 0, categories: ['General'], debts: [] }; }
+  } catch { state = defaultState(); }
 }
 function saveState() {
   if (panicMode) return;
   const key = STORAGE_KEY_PREFIX + activeProfileId;
-  const data = { deposits: state.deposits, trash: state.trash, goal: state.goal, categories: state.categories, debts: state.debts };
+  const data = { deposits: state.deposits, trash: state.trash, goal: state.goal, goals: state.goals, categories: state.categories, debts: state.debts, recurring: state.recurring };
   try {
-    if (isEncrypted()) {
-      localStorage.setItem(key, encryptData(data, profiles[activeProfileId]?.pin || currentPin));
-    } else {
-      localStorage.setItem(key, JSON.stringify(data));
-    }
+    if (isEncrypted()) localStorage.setItem(key, encryptData(data, profiles[activeProfileId]?.pin || currentPin));
+    else localStorage.setItem(key, JSON.stringify(data));
   } catch (e) {}
 }
 
-/* ============ TOASTS ============ */
-function showToast(msg, type = 'success') {
+/* ============ TOASTS CON DESHACER ============ */
+function showToast(msg, type = 'success', undoFn = null) {
   const c = document.getElementById('toastContainer'); if (!c) return;
   const t = document.createElement('div');
   t.className = `toast ${type}`;
   const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️';
   t.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+  if (undoFn) {
+    const b = document.createElement('button');
+    b.className = 'toast-undo'; b.textContent = 'Deshacer';
+    b.addEventListener('click', () => { undoFn(); t.remove(); });
+    t.appendChild(b);
+  }
   c.appendChild(t);
-  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, 2600);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, undoFn ? 5000 : 2600);
 }
 
 /* ============ BILLETES ============ */
@@ -198,26 +261,34 @@ function computeBills(total) {
 
 /* ============ CÁLCULOS ============ */
 function getBalance() { return state.deposits.reduce((a, d) => a + (d.type === 'deposit' ? d.amount : -d.amount), 0); }
+
 function getFilteredDeposits() {
-  return state.deposits.filter(d => {
+  let arr = state.deposits.filter(d => {
     if (currentFilter.type !== 'all' && d.type !== currentFilter.type) return false;
     if (currentFilter.search) {
       const s = currentFilter.search.toLowerCase();
-      if (!((d.note || '').toLowerCase().includes(s) || String(d.amount).includes(s) || d.date.includes(s))) return false;
+      if (!((d.note || '').toLowerCase().includes(s) || String(d.amount).includes(s) || d.date.includes(s) || (d.category || '').toLowerCase().includes(s))) return false;
     }
     if (currentFilter.year !== 'all') {
       if (new Date(d.date + 'T00:00:00').getFullYear() !== Number(currentFilter.year)) return false;
     }
+    if (currentFilter.dateFrom && d.date < currentFilter.dateFrom) return false;
+    if (currentFilter.dateTo && d.date > currentFilter.dateTo) return false;
     return true;
   });
+  if (currentFilter.sort === 'recent') arr.sort((a, b) => b.date.localeCompare(a.date));
+  else if (currentFilter.sort === 'old') arr.sort((a, b) => a.date.localeCompare(b.date));
+  else if (currentFilter.sort === 'high') arr.sort((a, b) => b.amount - a.amount);
+  else if (currentFilter.sort === 'low') arr.sort((a, b) => a.amount - b.amount);
+  return arr;
 }
+
 function getMaxStreak() {
   const dates = [...new Set(state.deposits.filter(d => d.type === 'deposit').map(d => d.date))].sort();
   let max = 0, cur = 0, prev = null;
   dates.forEach(d => {
     const dt = new Date(d + 'T00:00:00');
-    if (prev && Math.round((dt - prev) / 86400000) === 1) cur++;
-    else cur = 1;
+    if (prev && Math.round((dt - prev) / 86400000) === 1) cur++; else cur = 1;
     prev = dt; if (cur > max) max = cur;
   });
   return max;
@@ -227,8 +298,7 @@ function getCurrentStreak() {
   if (!dates.length) return 0;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const last = new Date(dates[0] + 'T00:00:00');
-  const diff = Math.floor((today - last) / 86400000);
-  if (diff > 1) return 0;
+  if (Math.floor((today - last) / 86400000) > 1) return 0;
   let streak = 1;
   for (let i = 1; i < dates.length; i++) {
     const d1 = new Date(dates[i - 1] + 'T00:00:00'), d2 = new Date(dates[i] + 'T00:00:00');
@@ -239,10 +309,9 @@ function getCurrentStreak() {
 
 /* ============ LOGROS ============ */
 function computeAchievements() {
-  const totalDepositado = state.deposits.filter(d => d.type === 'deposit').reduce((a, d) => a + d.amount, 0);
-  const numDepositos = state.deposits.filter(d => d.type === 'deposit').length;
-  const balance = getBalance();
-  const maxStreak = getMaxStreak();
+  const totalDep = state.deposits.filter(d => d.type === 'deposit').reduce((a, d) => a + d.amount, 0);
+  const numDep = state.deposits.filter(d => d.type === 'deposit').length;
+  const balance = getBalance(), maxStreak = getMaxStreak();
   const groups = {};
   state.deposits.forEach(d => {
     const dt = new Date(d.date + 'T00:00:00');
@@ -252,20 +321,17 @@ function computeAchievements() {
   });
   const bestMonth = Math.max(0, ...Object.values(groups));
   const catsUsadas = new Set(state.deposits.map(d => d.category || 'General')).size;
-
+  const mainTarget = state.goals[0]?.target || 0;
   return [
-    { id: 'first_deposit', icon: '💵', title: 'Primer ahorro', desc: 'Hiciste tu primer depósito', ok: numDepositos >= 1 },
-    { id: 'ten_deposits', icon: '🔟', title: '10 depósitos', desc: '10 depósitos registrados', ok: numDepositos >= 10 },
-    { id: 'fifty_deposits', icon: '5️⃣0️⃣', title: '50 depósitos', desc: '50 depósitos registrados', ok: numDepositos >= 50 },
+    { id: 'first_deposit', icon: '💵', title: 'Primer ahorro', desc: 'Hiciste tu primer depósito', ok: numDep >= 1 },
+    { id: 'ten_deposits', icon: '🔟', title: '10 depósitos', desc: '10 depósitos registrados', ok: numDep >= 10 },
+    { id: 'fifty_deposits', icon: '5️⃣0️⃣', title: '50 depósitos', desc: '50 depósitos registrados', ok: numDep >= 50 },
     { id: 'streak_7', icon: '🔥', title: 'Racha de 7 días', desc: 'Ahorraste 7 días seguidos', ok: maxStreak >= 7 },
     { id: 'streak_30', icon: '🔥🔥', title: 'Racha de 30 días', desc: 'Ahorraste un mes seguido', ok: maxStreak >= 30 },
-    { id: 'streak_100', icon: '🏆', title: 'Racha de 100 días', desc: '¡Impresionante constancia!', ok: maxStreak >= 100 },
-    { id: 'total_1000', icon: '💰', title: '1,000 CUP', desc: 'Ahorraste 1,000 CUP en total', ok: totalDepositado >= 1000 },
-    { id: 'total_5000', icon: '💰💰', title: '5,000 CUP', desc: 'Ahorraste 5,000 CUP en total', ok: totalDepositado >= 5000 },
-    { id: 'total_10000', icon: '💎', title: '10,000 CUP', desc: 'Ahorraste 10,000 CUP en total', ok: totalDepositado >= 10000 },
-    { id: 'total_50000', icon: '👑', title: '50,000 CUP', desc: '¡Nivel Leyenda!', ok: totalDepositado >= 50000 },
-    { id: 'goal_done', icon: '🎯', title: 'Meta cumplida', desc: 'Alcanzaste tu meta de ahorro', ok: state.goal > 0 && balance >= state.goal },
-    { id: 'best_month_1000', icon: '🌟', title: 'Mes de 1,000+', desc: 'Mejor mes con 1,000+ CUP', ok: bestMonth >= 1000 },
+    { id: 'total_1000', icon: '💰', title: '1,000 CUP', desc: 'Ahorraste 1,000 CUP en total', ok: totalDep >= 1000 },
+    { id: 'total_5000', icon: '💰💰', title: '5,000 CUP', desc: 'Ahorraste 5,000 CUP en total', ok: totalDep >= 5000 },
+    { id: 'total_10000', icon: '💎', title: '10,000 CUP', desc: 'Ahorraste 10,000 CUP en total', ok: totalDep >= 10000 },
+    { id: 'goal_done', icon: '🎯', title: 'Meta cumplida', desc: 'Alcanzaste tu meta principal', ok: mainTarget > 0 && balance >= mainTarget },
     { id: 'categories_3', icon: '🗂️', title: 'Organizador', desc: 'Usaste 3+ sobres', ok: catsUsadas >= 3 }
   ];
 }
@@ -273,8 +339,7 @@ function renderAchievements() {
   const grid = document.getElementById('achievementsGrid'); if (!grid) return;
   const list = computeAchievements();
   const seenKey = ACH_SEEN_KEY + '_' + activeProfileId;
-  let seen = [];
-  try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch {}
+  let seen = []; try { seen = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch {}
   let newOnes = [];
   grid.innerHTML = '';
   list.forEach(a => {
@@ -288,49 +353,37 @@ function renderAchievements() {
     newOnes.forEach(a => seen.push(a.id));
     localStorage.setItem(seenKey, JSON.stringify(seen));
     launchConfetti();
-    showToast(`🏅 ¡Nuevo logro desbloqueado: ${newOnes[0].title}!`, 'success');
+    showToast(`🏅 ¡Nuevo logro: ${newOnes[0].title}!`, 'success');
   }
 }
 
-/* ============ CALENDARIO HEATMAP ============ */
+/* ============ HEATMAP ============ */
 function renderHeatmap() {
   const el = document.getElementById('heatmap'); if (!el) return;
   el.innerHTML = '';
   const byDate = {};
-  state.deposits.forEach(d => {
-    if (d.type === 'deposit') byDate[d.date] = (byDate[d.date] || 0) + d.amount;
-  });
+  state.deposits.forEach(d => { if (d.type === 'deposit') byDate[d.date] = (byDate[d.date] || 0) + d.amount; });
   const maxDay = Math.max(1, ...Object.values(byDate));
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  // Iniciar 364 días atrás ajustado al domingo
   const start = new Date(today); start.setDate(start.getDate() - 364);
-  const startDay = start.getDay();
-  start.setDate(start.getDate() - startDay);
-  const cells = [];
+  start.setDate(start.getDate() - start.getDay());
   for (let i = 0; i < 371; i++) {
     const d = new Date(start); d.setDate(d.getDate() + i);
     const iso = d.toISOString().slice(0, 10);
     const amt = byDate[iso] || 0;
     let lvl = 0;
-    if (amt > 0) {
-      const ratio = amt / maxDay;
-      lvl = ratio > 0.75 ? 4 : ratio > 0.5 ? 3 : ratio > 0.25 ? 2 : 1;
-    }
-    cells.push({ iso, amt, lvl, future: d > today });
-  }
-  cells.forEach(c => {
+    if (amt > 0) { const r = amt / maxDay; lvl = r > 0.75 ? 4 : r > 0.5 ? 3 : r > 0.25 ? 2 : 1; }
     const cell = document.createElement('div');
-    cell.className = 'heatmap-cell' + (c.lvl ? ' l' + c.lvl : '');
-    if (c.future) cell.style.opacity = '0.2';
-    cell.title = c.amt > 0 ? `${c.iso}: ${formatMoney(c.amt)}` : c.iso;
+    cell.className = 'heatmap-cell' + (lvl ? ' l' + lvl : '');
+    if (d > today) cell.style.opacity = '0.2';
+    cell.title = amt > 0 ? `${iso}: ${formatMoney(amt)}` : iso;
     el.appendChild(cell);
-  });
+  }
 }
 
 /* ============ SOBRES ============ */
 function getSobreTotal(cat) {
-  return state.deposits.filter(d => (d.category || 'General') === cat)
-    .reduce((a, d) => a + (d.type === 'deposit' ? d.amount : -d.amount), 0);
+  return state.deposits.filter(d => (d.category || 'General') === cat).reduce((a, d) => a + (d.type === 'deposit' ? d.amount : -d.amount), 0);
 }
 function renderSobres() {
   const grid = document.getElementById('sobresGrid'); if (!grid) return;
@@ -339,40 +392,33 @@ function renderSobres() {
     const total = getSobreTotal(cat);
     const card = document.createElement('div');
     card.className = 'sobre-card';
-    card.innerHTML = `
-      <div class="sobre-name">📁 ${cat}</div>
-      <div class="sobre-total">${formatMoney(total)}</div>
-      ${cat !== 'General' ? `<button class="sobre-del" data-cat="${cat}">✕</button>` : ''}
-    `;
+    card.innerHTML = `<div class="sobre-name">📁 ${cat}</div><div class="sobre-total">${formatMoney(total)}</div>${cat !== 'General' ? `<button class="sobre-del" data-cat="${cat}">✕</button>` : ''}`;
     grid.appendChild(card);
   });
   grid.querySelectorAll('.sobre-del').forEach(b => {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       const cat = b.dataset.cat;
-      if (!confirm(`¿Eliminar el sobre "${cat}"? Los movimientos pasarán a "General".`)) return;
+      if (!confirm(`¿Eliminar el sobre "${cat}"?`)) return;
       state.deposits.forEach(d => { if ((d.category || 'General') === cat) d.category = 'General'; });
       state.categories = state.categories.filter(c => c !== cat);
-      saveState(); render();
-      showToast('Sobre eliminado', 'success');
+      saveState(); render(); showToast('Sobre eliminado', 'success');
     });
   });
-  // Gráfico dona
   const canvas = document.getElementById('sobresChart');
   if (!canvas || typeof Chart === 'undefined') return;
-  const labels = state.categories;
-  const data = labels.map(c => Math.max(0, getSobreTotal(c)));
+  const data = state.categories.map(c => Math.max(0, getSobreTotal(c)));
   const total = data.reduce((a, b) => a + b, 0);
   if (sobresChartInstance) sobresChartInstance.destroy();
   if (total === 0) { sobresChartInstance = null; return; }
   const palette = ['#f8a5d6', '#d946a8', '#8b2fc9', '#c084fc', '#4ade80', '#60a5fa', '#ffd166', '#ff6b6b'];
   sobresChartInstance = new Chart(canvas, {
     type: 'doughnut',
-    data: { labels, datasets: [{ data, backgroundColor: palette.slice(0, labels.length), borderColor: '#2d0a4e', borderWidth: 2 }] },
+    data: { labels: state.categories, datasets: [{ data, backgroundColor: palette.slice(0, state.categories.length), borderColor: '#2d0a4e', borderWidth: 2 }] },
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'bottom', labels: { color: document.body.classList.contains('light-theme') ? '#2d0a4e' : '#fff', font: { family: 'Poppins', size: 11 } } },
+        legend: { position: 'bottom', labels: { color: document.body.classList.contains('light-theme') ? '#2d0a4e' : '#fff', font: { family: currentFontFamily(), size: 11 } } },
         tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${formatMoney(ctx.parsed)}` } }
       }
     }
@@ -390,46 +436,31 @@ function renderDebts() {
     const item = document.createElement('div');
     item.className = 'debt-item' + (d.type === 'medeben' ? ' medeben' : '');
     item.innerHTML = `
-      <div class="debt-info">
-        <div class="debt-name">${d.type === 'medeben' ? '🟢' : '🔴'} ${d.name}</div>
-        <div class="debt-sub">Original: ${formatMoney(d.amount)} · Pagado: ${formatMoney(pagado)}</div>
-      </div>
+      <div class="debt-info"><div class="debt-name">${d.type === 'medeben' ? '🟢' : '🔴'} ${d.name}</div><div class="debt-sub">Original: ${formatMoney(d.amount)} · Pagado: ${formatMoney(pagado)}</div></div>
       <div class="debt-amount">${restante > 0 ? formatMoney(restante) : '✅ Saldada'}</div>
-      <div class="debt-actions">
-        ${restante > 0 ? `<button class="btn tiny" data-pay="${d.id}">💵 Abonar</button>` : ''}
-        <button class="btn tiny secondary" data-del="${d.id}">🗑️</button>
-      </div>
+      <div class="debt-actions">${restante > 0 ? `<button class="btn tiny" data-pay="${d.id}">💵 Abonar</button>` : ''}<button class="btn tiny secondary" data-del="${d.id}">🗑️</button></div>
     `;
     list.appendChild(item);
   });
-  list.querySelectorAll('[data-pay]').forEach(b => {
-    b.addEventListener('click', () => {
-      const d = state.debts.find(x => x.id === b.dataset.pay); if (!d) return;
-      const pagado = (d.payments || []).reduce((a, p) => a + p, 0);
-      const restante = d.amount - pagado;
-      const s = prompt(`¿Cuánto vas a abonar? (restante: ${formatMoney(restante)})`, restante);
-      const amt = Number(s);
-      if (!amt || amt <= 0) return;
-      d.payments = d.payments || [];
-      d.payments.push(Math.min(amt, restante));
-      saveState(); render();
-      showToast('Abono registrado', 'success');
-    });
-  });
-  list.querySelectorAll('[data-del]').forEach(b => {
-    b.addEventListener('click', () => {
-      if (!confirm('¿Eliminar esta deuda?')) return;
-      state.debts = state.debts.filter(x => x.id !== b.dataset.del);
-      saveState(); render();
-      showToast('Deuda eliminada', 'success');
-    });
-  });
+  list.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => {
+    const d = state.debts.find(x => x.id === b.dataset.pay); if (!d) return;
+    const pagado = (d.payments || []).reduce((a, p) => a + p, 0), restante = d.amount - pagado;
+    const s = prompt(`¿Cuánto abonar? (restante: ${formatMoney(restante)})`, restante);
+    const amt = Number(s); if (!amt || amt <= 0) return;
+    d.payments = d.payments || []; d.payments.push(Math.min(amt, restante));
+    saveState(); render(); showToast('Abono registrado', 'success');
+  }));
+  list.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+    if (!confirm('¿Eliminar esta deuda?')) return;
+    state.debts = state.debts.filter(x => x.id !== b.dataset.del);
+    saveState(); render(); showToast('Deuda eliminada', 'success');
+  }));
 }
 
-/* ============ RENDER GENERAL ============ */
+/* ============ RENDER PRINCIPAL ============ */
 function render() {
-  renderBalance();
-  renderGoal();
+  renderBalance(true);
+  renderGoals();
   renderStats();
   renderWeekTotal();
   renderChart();
@@ -444,37 +475,79 @@ function render() {
   renderHeatmap();
   renderSobres();
   renderDebts();
+  checkRecurringBanner();
 }
 function renderProfileName() {
   const p = profiles[activeProfileId];
   const el = document.getElementById('profileName');
   if (el) el.textContent = `Perfil: ${p?.name || 'Principal'}`;
 }
-function renderBalance() {
+function renderBalance(animate = false) {
   const total = getBalance();
   const el = document.getElementById('totalBalance');
-  if (el) el.innerHTML = `$${total.toLocaleString('es-CU')} <small>CUP</small>`;
-  // Conversión de moneda
+  if (el) {
+    if (animate && !document.body.classList.contains('discreet') && displayedBalance !== total) {
+      const start = displayedBalance, diff = total - start, dur = 550, t0 = performance.now();
+      function step(now) {
+        const p = Math.min(1, (now - t0) / dur), ease = 1 - Math.pow(1 - p, 3);
+        const cur = Math.round(start + diff * ease);
+        el.innerHTML = `$${cur.toLocaleString('es-CU')} <small>CUP</small>`;
+        if (p < 1) requestAnimationFrame(step); else displayedBalance = total;
+      }
+      requestAnimationFrame(step);
+    } else {
+      el.innerHTML = `$${total.toLocaleString('es-CU')} <small>CUP</small>`;
+      displayedBalance = total;
+    }
+  }
   const sub = document.getElementById('balanceSub');
   if (sub) {
-    let rates = {};
-    try { rates = JSON.parse(localStorage.getItem(RATES_KEY) || '{}'); } catch {}
+    let rates = {}; try { rates = JSON.parse(localStorage.getItem(RATES_KEY) || '{}'); } catch {}
     const parts = [];
     if (rates.usd > 0) parts.push(`≈ $${(total / rates.usd).toFixed(2)} USD`);
     if (rates.eur > 0) parts.push(`≈ €${(total / rates.eur).toFixed(2)} EUR`);
     sub.textContent = parts.join(' · ');
   }
 }
-function renderGoal() {
-  const total = getBalance(), goal = state.goal;
-  const info = document.getElementById('goalInfo'), fill = document.getElementById('goalProgressFill'), percent = document.getElementById('goalPercent');
-  if (!info || !fill || !percent) return;
-  if (!goal || goal <= 0) { info.textContent = 'Sin meta definida. ¡Establece una meta para motivarte!'; fill.style.width = '0%'; percent.textContent = '0%'; return; }
-  const pct = Math.min(100, (total / goal) * 100);
-  info.textContent = `Has ahorrado ${formatMoney(total)} de ${formatMoney(goal)}`;
-  fill.style.width = pct + '%'; percent.textContent = pct.toFixed(1) + '%';
-  if (pct >= 100) info.textContent = `🎉 ¡Felicidades! Has alcanzado tu meta de ${formatMoney(goal)}`;
+
+function renderGoals() {
+  if (!state.goals.length) state.goals.push({ id: 'g_main', name: 'Meta Principal', target: 0 });
+  const main = state.goals[0];
+  const total = getBalance(), goal = main.target || 0;
+  const ring = document.getElementById('goalRingFg');
+  const pct = goal > 0 ? Math.min(100, (total / goal) * 100) : 0;
+  const circ = 201.06;
+  if (ring) ring.style.strokeDashoffset = circ * (1 - pct / 100);
+  const nameEl = document.getElementById('goalName');
+  const infoEl = document.getElementById('goalInfo');
+  const pctEl = document.getElementById('goalPercent');
+  if (nameEl) nameEl.textContent = `🎯 ${main.name || 'Meta Principal'}`;
+  if (infoEl) {
+    if (!goal) infoEl.textContent = 'Sin meta definida. Agrega una meta para motivarte.';
+    else infoEl.textContent = `${formatMoney(total)} de ${formatMoney(goal)}`;
+  }
+  if (pctEl) pctEl.textContent = pct.toFixed(1) + '%';
+
+  const listEl = document.getElementById('goalsList');
+  if (listEl) {
+    listEl.innerHTML = '';
+    if (state.goals.length > 1) {
+      state.goals.slice(1).forEach(g => {
+        const gp = g.target > 0 ? Math.min(100, (total / g.target) * 100) : 0;
+        const row = document.createElement('div');
+        row.className = 'goal-mini';
+        row.innerHTML = `<span>📌 ${g.name}</span><span>${formatMoney(total)} / ${formatMoney(g.target)} (${gp.toFixed(1)}%)</span>`;
+        row.title = 'Toca para convertir en meta principal';
+        row.addEventListener('click', () => {
+          const idx = state.goals.findIndex(x => x.id === g.id);
+          if (idx > 0) { const [item] = state.goals.splice(idx, 1); state.goals.unshift(item); saveState(); render(); }
+        });
+        listEl.appendChild(row);
+      });
+    }
+  }
 }
+
 function renderStats() {
   const groups = {};
   state.deposits.forEach(d => {
@@ -496,8 +569,7 @@ function renderStats() {
   const elStreak = document.getElementById('statStreak'); if (elStreak) elStreak.textContent = `${getCurrentStreak()} día${getCurrentStreak() === 1 ? '' : 's'}`;
   const year = new Date().getFullYear();
   const yearTotal = state.deposits.filter(d => new Date(d.date + 'T00:00:00').getFullYear() === year).reduce((a, d) => a + (d.type === 'deposit' ? d.amount : -d.amount), 0);
-  const monthsElapsed = new Date().getMonth() + 1;
-  const proj = (yearTotal / monthsElapsed) * 12;
+  const proj = (yearTotal / (new Date().getMonth() + 1)) * 12;
   const elProj = document.getElementById('statProjection'); if (elProj) elProj.textContent = '$' + formatMoneyShort(Math.round(proj));
 }
 function renderWeekTotal() {
@@ -510,10 +582,8 @@ function renderWeekTotal() {
   const el = document.getElementById('weekTotal'); if (el) el.textContent = formatMoney(total);
 }
 
-/* ============ GRÁFICAS ============ */
 function renderChart() {
-  const canvas = document.getElementById('evolChart');
-  if (!canvas || typeof Chart === 'undefined') return;
+  const canvas = document.getElementById('evolChart'); if (!canvas || typeof Chart === 'undefined') return;
   const groups = {};
   state.deposits.forEach(d => {
     const dt = new Date(d.date + 'T00:00:00');
@@ -525,45 +595,34 @@ function renderChart() {
   if (currentFilter.year !== 'all') keys = keys.filter(k => k.startsWith(currentFilter.year));
   const labels = keys.map(k => { const [y, m] = k.split('-'); return `${MONTHS[Number(m) - 1].slice(0, 3)} ${y.slice(2)}`; });
   const data = keys.map(k => groups[k]);
-  const datasets = [{
-    label: 'Ahorro mensual (CUP)', data, borderColor: '#f8a5d6', backgroundColor: 'rgba(248,165,214,0.2)',
-    tension: 0.35, fill: true, pointBackgroundColor: '#d946a8', pointBorderColor: '#fff',
-    pointRadius: 4, pointHoverRadius: 6, borderWidth: 2.5
-  }];
+  const datasets = [{ label: 'Ahorro mensual', data, borderColor: '#f8a5d6', backgroundColor: 'rgba(248,165,214,0.2)', tension: 0.35, fill: true, pointBackgroundColor: '#d946a8', pointBorderColor: '#fff', pointRadius: 4, borderWidth: 2.5 }];
   if (compareYear) {
-    let prevKeys = Object.keys(groups).sort();
     const year = currentFilter.year === 'all' ? new Date().getFullYear() : Number(currentFilter.year);
-    prevKeys = prevKeys.filter(k => k.startsWith(String(year - 1)));
-    const prevData = prevKeys.map(k => groups[k]);
-    datasets.push({
-      label: `Año ${year - 1}`, data: prevData, borderColor: '#60a5fa', backgroundColor: 'rgba(96,165,250,0.1)',
-      tension: 0.35, fill: false, pointBackgroundColor: '#60a5fa', pointRadius: 3, borderWidth: 2, borderDash: [5, 5]
-    });
+    const prevKeys = Object.keys(groups).sort().filter(k => k.startsWith(String(year - 1)));
+    datasets.push({ label: `Año ${year - 1}`, data: prevKeys.map(k => groups[k]), borderColor: '#60a5fa', backgroundColor: 'rgba(96,165,250,0.1)', tension: 0.35, fill: false, pointBackgroundColor: '#60a5fa', pointRadius: 3, borderWidth: 2, borderDash: [5, 5] });
   }
   if (chartInstance) chartInstance.destroy();
   const isLight = document.body.classList.contains('light-theme');
   const textColor = isLight ? '#2d0a4e' : '#fff';
   const gridColor = isLight ? 'rgba(139,47,201,0.15)' : 'rgba(255,255,255,0.1)';
+  const ff = currentFontFamily();
   chartInstance = new Chart(canvas, {
-    type: 'line',
-    data: { labels, datasets },
+    type: 'line', data: { labels, datasets },
     options: {
       responsive: true, maintainAspectRatio: false,
-      layout: { padding: { top: 8, right: 12, bottom: 4, left: 4 } },
       plugins: {
-        legend: { labels: { color: textColor, font: { family: 'Poppins', size: 12 }, boxWidth: 12 } },
-        tooltip: { backgroundColor: 'rgba(45,10,78,0.95)', titleColor: '#f8a5d6', bodyColor: '#fff', borderColor: '#f8a5d6', borderWidth: 1, padding: 10, callbacks: { label: (ctx) => formatMoney(ctx.parsed.y) } }
+        legend: { labels: { color: textColor, font: { family: ff, size: 12 } } },
+        tooltip: { callbacks: { label: (ctx) => formatMoney(ctx.parsed.y) } }
       },
       scales: {
-        x: { ticks: { color: textColor, font: { family: 'Poppins', size: 10 }, maxRotation: 45 }, grid: { color: gridColor, drawBorder: false } },
-        y: { ticks: { color: textColor, font: { family: 'Poppins', size: 10 }, callback: (v) => v.toLocaleString('es-CU') }, grid: { color: gridColor, drawBorder: false } }
+        x: { ticks: { color: textColor, font: { family: ff, size: 10 }, maxRotation: 45 }, grid: { color: gridColor } },
+        y: { ticks: { color: textColor, font: { family: ff, size: 10 }, callback: (v) => v.toLocaleString('es-CU') }, grid: { color: gridColor } }
       }
     }
   });
 }
 function renderTypeChart() {
-  const canvas = document.getElementById('typeChart');
-  if (!canvas || typeof Chart === 'undefined') return;
+  const canvas = document.getElementById('typeChart'); if (!canvas || typeof Chart === 'undefined') return;
   const groups = {};
   state.deposits.forEach(d => {
     const dt = new Date(d.date + 'T00:00:00');
@@ -573,37 +632,34 @@ function renderTypeChart() {
   });
   const keys = Object.keys(groups).sort();
   const labels = keys.map(k => { const [y, m] = k.split('-'); return `${MONTHS[Number(m)].slice(0, 3)} ${y.slice(2)}`; });
-  const deposits = keys.map(k => groups[k].deposit);
-  const withdraws = keys.map(k => groups[k].withdraw);
   if (typeChartInstance) typeChartInstance.destroy();
   const isLight = document.body.classList.contains('light-theme');
   const textColor = isLight ? '#2d0a4e' : '#fff';
   const gridColor = isLight ? 'rgba(139,47,201,0.15)' : 'rgba(255,255,255,0.1)';
+  const ff = currentFontFamily();
   typeChartInstance = new Chart(canvas, {
     type: 'bar',
     data: {
       labels,
       datasets: [
-        { label: 'Depósitos', data: deposits, backgroundColor: 'rgba(74,222,128,0.7)', borderColor: '#4ade80', borderWidth: 1.5, borderRadius: 6 },
-        { label: 'Extracciones', data: withdraws, backgroundColor: 'rgba(255,107,107,0.7)', borderColor: '#ff6b6b', borderWidth: 1.5, borderRadius: 6 }
+        { label: 'Depósitos', data: keys.map(k => groups[k].deposit), backgroundColor: 'rgba(74,222,128,0.7)', borderColor: '#4ade80', borderWidth: 1.5, borderRadius: 6 },
+        { label: 'Extracciones', data: keys.map(k => groups[k].withdraw), backgroundColor: 'rgba(255,107,107,0.7)', borderColor: '#ff6b6b', borderWidth: 1.5, borderRadius: 6 }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      layout: { padding: { top: 8, right: 12, bottom: 4, left: 4 } },
       plugins: {
-        legend: { labels: { color: textColor, font: { family: 'Poppins', size: 12 }, boxWidth: 12 } },
-        tooltip: { backgroundColor: 'rgba(45,10,78,0.95)', titleColor: '#f8a5d6', bodyColor: '#fff', borderColor: '#f8a5d6', borderWidth: 1, padding: 10, callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatMoney(ctx.parsed.y)}` } }
+        legend: { labels: { color: textColor, font: { family: ff, size: 12 } } },
+        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${formatMoney(ctx.parsed.y)}` } }
       },
       scales: {
-        x: { ticks: { color: textColor, font: { family: 'Poppins', size: 10 }, maxRotation: 45 }, grid: { color: gridColor, drawBorder: false } },
-        y: { ticks: { color: textColor, font: { family: 'Poppins', size: 10 }, callback: (v) => v.toLocaleString('es-CU') }, grid: { color: gridColor, drawBorder: false } }
+        x: { ticks: { color: textColor, font: { family: ff, size: 10 }, maxRotation: 45 }, grid: { color: gridColor } },
+        y: { ticks: { color: textColor, font: { family: ff, size: 10 }, callback: (v) => v.toLocaleString('es-CU') }, grid: { color: gridColor } }
       }
     }
   });
 }
 
-/* ============ MESES ============ */
 function renderMonths() {
   const grid = document.getElementById('monthsGrid'); if (!grid) return;
   grid.innerHTML = '';
@@ -622,44 +678,31 @@ function renderMonths() {
     for (let m = 0; m < 12; m++) {
       const key = `${y}-${m}`;
       const items = groups[key]?.items || [];
-      items.sort((a, b) => a.date.localeCompare(b.date));
       const total = items.reduce((a, d) => a + (d.type === 'deposit' ? d.amount : -d.amount), 0);
-      renderMonthCard(grid, y, m, items, total);
+      const card = document.createElement('div'); card.className = 'month-card';
+      const header = document.createElement('div'); header.className = 'month-header';
+      header.innerHTML = `<div class="month-name">${MONTHS[m]} ${y}</div><div class="month-total">${formatMoney(total)}</div>`;
+      card.appendChild(header);
+      const dd = document.createElement('div'); dd.className = 'month-deposits';
+      if (!items.length) dd.innerHTML = '<div class="empty-msg">Sin movimientos</div>';
+      else items.forEach(it => {
+        const row = document.createElement('div'); row.className = `deposit-item ${it.type}`;
+        const icon = it.type === 'deposit' ? '✅' : '❌';
+        row.innerHTML = `<div class="info"><span class="icon">${icon}</span><div><div class="amount">${it.type === 'deposit' ? '+' : '-'}${formatMoney(it.amount)}</div><div class="date">${formatDate(it.date)}${it.note ? ' · ' + it.note : ''}${it.category && it.category !== 'General' ? ' · 📁 ' + it.category : ''}</div></div></div><button class="del-btn" data-id="${it.id}" title="Mover a papelera">✕</button>`;
+        dd.appendChild(row);
+      });
+      card.appendChild(dd); grid.appendChild(card);
     }
   });
 }
-function renderMonthCard(grid, year, month, items, total) {
-  const card = document.createElement('div'); card.className = 'month-card';
-  const header = document.createElement('div'); header.className = 'month-header';
-  header.innerHTML = `<div class="month-name">${MONTHS[month]} ${year}</div><div class="month-total">${formatMoney(total)}</div>`;
-  card.appendChild(header);
-  const dd = document.createElement('div'); dd.className = 'month-deposits';
-  if (!items.length) dd.innerHTML = '<div class="empty-msg">Sin movimientos</div>';
-  else items.forEach(it => {
-    const row = document.createElement('div'); row.className = `deposit-item ${it.type}`;
-    const icon = it.type === 'deposit' ? '✅' : '❌';
-    row.innerHTML = `
-      <div class="info"><span class="icon">${icon}</span>
-        <div>
-          <div class="amount">${it.type === 'deposit' ? '+' : '-'}${formatMoney(it.amount)}</div>
-          <div class="date">${formatDate(it.date)}${it.note ? ' · ' + it.note : ''}${it.category && it.category !== 'General' ? ' · 📁 ' + it.category : ''}</div>
-        </div>
-      </div>
-      <button class="del-btn" data-id="${it.id}" title="Mover a papelera">✕</button>`;
-    dd.appendChild(row);
-  });
-  card.appendChild(dd); grid.appendChild(card);
-}
 
-/* ============ BILLETES ============ */
 function renderCurrentBills() {
   const grid = document.getElementById('currentBillsGrid'); if (!grid) return;
   grid.innerHTML = '';
   const bills = computeBills(getBalance());
   [20000, 10000, 5000, 2000, 1000, 500, 200, 100].forEach(d => {
     const count = bills[d] || 0;
-    const item = document.createElement('div');
-    item.className = 'bill-item' + (count > 0 ? ' active' : '');
+    const item = document.createElement('div'); item.className = 'bill-item' + (count > 0 ? ' active' : '');
     item.innerHTML = `<span class="denom">$${d.toLocaleString('es-CU')}</span><span class="count">×${count}</span>`;
     grid.appendChild(item);
   });
@@ -680,26 +723,15 @@ function renderEditableBills() {
     item.innerHTML = `<span class="denom">$${d.toLocaleString('es-CU')}</span><input type="number" class="bill-input" data-denom="${d}" value="0" min="0" step="1" placeholder="0">`;
     grid.appendChild(item);
   });
-  updateBillTotal(); attachBillInputEvents();
+  updateBillTotal();
+  grid.querySelectorAll('.bill-input').forEach(i => i.addEventListener('input', updateBillTotal));
 }
 function updateBillTotal() {
   const grid = document.getElementById('billsGrid'), valEl = document.getElementById('billTotalValue');
   if (!grid || !valEl) return;
-  let sum = 0;
-  grid.querySelectorAll('.bill-input').forEach(i => sum += Number(i.value || 0) * Number(i.dataset.denom));
+  let sum = 0; grid.querySelectorAll('.bill-input').forEach(i => sum += Number(i.value || 0) * Number(i.dataset.denom));
   valEl.textContent = formatMoney(sum);
-  grid.querySelectorAll('.bill-item').forEach(it => {
-    const i = it.querySelector('.bill-input');
-    if (i) it.classList.toggle('active', Number(i.value || 0) > 0);
-  });
-}
-function attachBillInputEvents() {
-  const grid = document.getElementById('billsGrid'); if (!grid) return;
-  grid.querySelectorAll('.bill-input').forEach(i => {
-    if (i.dataset.bound === 'true') return;
-    i.dataset.bound = 'true';
-    i.addEventListener('input', updateBillTotal);
-  });
+  grid.querySelectorAll('.bill-item').forEach(it => { const i = it.querySelector('.bill-input'); if (i) it.classList.toggle('active', Number(i.value || 0) > 0); });
 }
 function getBillsTotal() {
   const grid = document.getElementById('billsGrid'); if (!grid) return 0;
@@ -709,9 +741,9 @@ function getBillsTotal() {
 function quickDeposit() {
   const btn = document.getElementById('btnQuickDeposit');
   const total = getBillsTotal();
-  if (total < 300) { showToast('El total en billetes debe ser al menos 300 CUP', 'error'); return; }
+  if (total <= 0) { showToast('Debes ingresar al menos un billete', 'error'); return; }
   withLoading(btn, () => {
-    state.deposits.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), type: 'deposit', amount: Math.round(total), date: new Date().toISOString().slice(0, 10), note: 'Depósito rápido por billetes', category: 'General' });
+    state.deposits.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), type: 'deposit', amount: Math.round(total * 100) / 100, date: new Date().toISOString().slice(0, 10), note: 'Depósito rápido por billetes', category: 'General' });
     saveState(); render();
     const grid = document.getElementById('billsGrid'); if (grid) grid.querySelectorAll('.bill-input').forEach(i => i.value = 0);
     updateBillTotal();
@@ -721,7 +753,6 @@ function quickDeposit() {
   });
 }
 
-/* ============ PAPELERA ============ */
 function renderTrash() {
   const s = document.getElementById('trashSection'), l = document.getElementById('trashList'), c = document.getElementById('trashCount');
   if (!s || !l || !c) return;
@@ -731,8 +762,7 @@ function renderTrash() {
   state.trash.slice().reverse().forEach(t => {
     const row = document.createElement('div'); row.className = 'trash-item';
     const icon = t.type === 'deposit' ? '✅' : '❌';
-    row.innerHTML = `<div>${icon} ${t.type === 'deposit' ? '+' : '-'}${formatMoney(t.amount)} <span style="color:rgba(255,255,255,0.5);font-size:11px;margin-left:6px;">${formatDate(t.date)}</span></div>
-      <button class="restore-btn" data-id="${t.id}">↩️ Restaurar</button>`;
+    row.innerHTML = `<div>${icon} ${t.type === 'deposit' ? '+' : '-'}${formatMoney(t.amount)} <span style="opacity:0.6;font-size:11px;margin-left:6px;">${formatDate(t.date)}</span></div><button class="restore-btn" data-id="${t.id}">↩️ Restaurar</button>`;
     l.appendChild(row);
   });
 }
@@ -745,16 +775,15 @@ function updateYearFilter() {
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
 
-/* ============ MODALES ============ */
+/* ============ MODAL DEPÓSITO/EXTRACCIÓN ============ */
 function openModal(type) {
   modalType = type;
   const title = document.getElementById('modalTitle'), sub = document.getElementById('modalSub');
-  if (type === 'deposit') { title.textContent = '➕ Nuevo Depósito'; sub.textContent = 'Ingresa el monto y la fecha (mínimo 300 CUP)'; }
-  else { title.textContent = '➖ Nueva Extracción'; sub.textContent = 'Ingresa el monto y la fecha (mínimo 300 CUP)'; }
+  title.textContent = type === 'deposit' ? '➕ Nuevo Depósito' : '➖ Nueva Extracción';
+  sub.textContent = 'Ingresa el monto y la fecha (cualquier cantidad > 0 CUP)';
   document.getElementById('inputAmount').value = '';
   document.getElementById('inputDate').value = new Date().toISOString().slice(0, 10);
   document.getElementById('inputNote').value = '';
-  // Poblar categorías
   const sel = document.getElementById('inputCategory');
   if (sel) {
     sel.innerHTML = '';
@@ -762,10 +791,10 @@ function openModal(type) {
   }
   const rg = document.getElementById('roundGroup');
   if (rg) rg.style.display = (type === 'deposit') ? 'block' : 'none';
-  const roundCb = document.getElementById('inputRound'); if (roundCb) roundCb.checked = false;
+  const rc = document.getElementById('inputRound'); if (rc) rc.checked = false;
   document.getElementById('modalOverlay').classList.add('active');
 }
-function closeModal() { const e = document.getElementById('modalOverlay'); if (e) e.classList.remove('active'); }
+function closeModal() { document.getElementById('modalOverlay')?.classList.remove('active'); }
 function withLoading(btn, cb) {
   if (!btn || btn.classList.contains('loading')) return;
   btn.classList.add('loading');
@@ -779,22 +808,28 @@ function confirmModal() {
   const note = document.getElementById('inputNote').value.trim();
   const category = document.getElementById('inputCategory')?.value || 'General';
   const round = document.getElementById('inputRound')?.checked && modalType === 'deposit';
-  if (!amount || amount < 300) { showToast('El monto mínimo es 300 CUP', 'error'); return; }
+  if (!amount || amount <= 0) { showToast('Ingresa un monto mayor que 0', 'error'); return; }
   if (!dateStr) { showToast('Selecciona una fecha válida', 'error'); return; }
   let finalNote = note || '';
   if (round) {
     const rounded = Math.ceil(amount / 100) * 100;
-    const diff = rounded - amount;
+    const diff = (rounded - amount).toFixed(2);
     finalNote = (finalNote ? finalNote + ' · ' : '') + `redondeo +${diff}`;
     amount = rounded;
   }
   withLoading(btn, () => {
-    state.deposits.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), type: modalType, amount: Math.round(amount), date: dateStr, note: finalNote, category });
+    state.deposits.push({
+      id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      type: modalType,
+      amount: Math.round(amount * 100) / 100,
+      date: dateStr,
+      note: finalNote,
+      category
+    });
     saveState(); render(); closeModal();
     if (modalType === 'deposit') {
       playDepositSound(); speakText('Su depósito ha llegado con éxito');
-      showToast('¡Su depósito ha llegado con éxito!', 'success');
-      launchConfetti();
+      showToast('¡Su depósito ha llegado con éxito!', 'success'); launchConfetti();
     } else {
       playWithdrawSound(); speakText('Su extracción se ha realizado con éxito');
       showToast('¡Su extracción se ha realizado con éxito!', 'success');
@@ -807,18 +842,130 @@ function openSettingsModal() {
   updateSoundButtonsUI(); updateThemeUI();
   const encBtn = document.getElementById('btnEncrypt'); if (encBtn) encBtn.textContent = isEncrypted() ? 'Desactivar' : 'Activar';
   const sel = document.getElementById('autolockSelect'); if (sel) sel.value = localStorage.getItem(AUTOLOCK_KEY) || '0';
+  const ts = document.getElementById('themeSelect'); if (ts) ts.value = localStorage.getItem(THEME_KEY) || 'dark';
   let rates = {}; try { rates = JSON.parse(localStorage.getItem(RATES_KEY) || '{}'); } catch {}
   const ru = document.getElementById('rateUsd'); if (ru) ru.value = rates.usd || '';
   const re = document.getElementById('rateEur'); if (re) re.value = rates.eur || '';
+  const rd = document.getElementById('recDay'); if (rd) rd.value = String(state.recurring?.day ?? 5);
+  const ra = document.getElementById('recAmount'); if (ra) ra.value = state.recurring?.amount || '';
+  const rc = document.getElementById('recCategory');
+  if (rc) { rc.innerHTML = ''; state.categories.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; rc.appendChild(o); }); rc.value = state.recurring?.category || 'General'; }
+  populateVoiceSelect();
+  populateFontsAndColors();
   document.getElementById('settingsModalOverlay').classList.add('active');
 }
-function closeSettingsModal() { const e = document.getElementById('settingsModalOverlay'); if (e) e.classList.remove('active'); }
+function closeSettingsModal() { document.getElementById('settingsModalOverlay')?.classList.remove('active'); }
+
+/* ============ FUENTES Y PALETA DE COLORES ============ */
+const FONTS = [
+  { id: 'Outfit', name: 'Outfit (Moderna)', css: 'Outfit', url: 'Outfit:wght@300;400;500;600;700;800' },
+  { id: 'Poppins', name: 'Poppins (Clásica)', css: 'Poppins', url: 'Poppins:wght@300;400;500;600;700' },
+  { id: 'Plus Jakarta Sans', name: 'Plus Jakarta Sans', css: 'Plus Jakarta Sans', url: 'Plus+Jakarta+Sans:wght@300;400;500;600;700;800' },
+  { id: 'Sora', name: 'Sora (Tech)', css: 'Sora', url: 'Sora:wght@300;400;500;600;700;800' },
+  { id: 'DM Sans', name: 'DM Sans (Limpia)', css: 'DM Sans', url: 'DM+Sans:wght@300;400;500;600;700' },
+  { id: 'Manrope', name: 'Manrope (Suave)', css: 'Manrope', url: 'Manrope:wght@300;400;500;600;700;800' },
+  { id: 'Quicksand', name: 'Quicksand (Redonda)', css: 'Quicksand', url: 'Quicksand:wght@300;400;500;600;700' },
+  { id: 'Fredoka', name: 'Fredoka (Divertida)', css: 'Fredoka', url: 'Fredoka:wght@300;400;500;600;700' },
+  { id: 'Bricolage Grotesque', name: 'Bricolage Grotesque', css: 'Bricolage Grotesque', url: 'Bricolage+Grotesque:wght@300;400;500;600;700;800' },
+  { id: 'Playfair Display', name: 'Playfair Display (Lujo)', css: 'Playfair Display', url: 'Playfair+Display:wght@400;500;600;700;800' },
+  { id: 'Unbounded', name: 'Unbounded (Futurista)', css: 'Unbounded', url: 'Unbounded:wght@400;600;700' }
+];
+const PALETTES = [
+  { id: 'purple-pink', name: 'Morado / Rosa', c1: '#8b2fc9', c2: '#d946a8', light: '#f8a5d6', bg1: '#2d0a4e', bg2: '#5b1a8a' },
+  { id: 'blue-cyan', name: 'Azul / Cian', c1: '#1d4ed8', c2: '#06b6d4', light: '#67e8f9', bg1: '#0a1931', bg2: '#185adb' },
+  { id: 'green-mint', name: 'Verde / Menta', c1: '#047857', c2: '#10b981', light: '#6ee7b7', bg1: '#022c22', bg2: '#065f46' },
+  { id: 'sunset-orange', name: 'Atardecer / Naranja', c1: '#b91c1c', c2: '#f97316', light: '#fdba74', bg1: '#4a1c40', bg2: '#7f1d1d' },
+  { id: 'red-rose', name: 'Rojo / Rosa', c1: '#be123c', c2: '#fb7185', light: '#fda4af', bg1: '#3b0718', bg2: '#881337' },
+  { id: 'gold-dark', name: 'Dorado / Ámbar', c1: '#b45309', c2: '#f59e0b', light: '#fcd34d', bg1: '#1c1002', bg2: '#451a03' },
+  { id: 'neon-black', name: 'Neón / Negro', c1: '#7c3aed', c2: '#00f5d4', light: '#a7f3d0', bg1: '#000000', bg2: '#111111' },
+  { id: 'pastel-candy', name: 'Pastel / Caramelo', c1: '#a855f7', c2: '#ec4899', light: '#fbcfe8', bg1: '#3b0764', bg2: '#701a75' }
+];
+
+function loadGoogleFont(fontObj) {
+  const id = 'gfont-' + fontObj.id.replace(/\s+/g, '-').toLowerCase();
+  if (document.getElementById(id)) return;
+  const link = document.createElement('link');
+  link.id = id; link.rel = 'stylesheet';
+  link.href = `https://fonts.googleapis.com/css2?family=${fontObj.url}&display=swap`;
+  document.head.appendChild(link);
+}
+function applyFont() {
+  const fontId = localStorage.getItem(FAMILY_KEY) || 'Outfit';
+  const fontObj = FONTS.find(f => f.id === fontId) || FONTS[0];
+  loadGoogleFont(fontObj);
+  document.documentElement.style.setProperty('--font-main', `'${fontObj.css}', 'Poppins', system-ui, sans-serif`);
+  const prev = document.getElementById('fontPreview');
+  if (prev) prev.style.fontFamily = `'${fontObj.css}', sans-serif`;
+  const sel = document.getElementById('fontSelect');
+  if (sel) sel.value = fontObj.id;
+  if (chartInstance) renderChart();
+  if (typeChartInstance) renderTypeChart();
+  if (sobresChartInstance) renderSobres();
+}
+function applyColors() {
+  let pal = null;
+  try { pal = JSON.parse(localStorage.getItem(PALETTE_KEY) || 'null'); } catch {}
+  if (!pal) pal = PALETTES[0];
+  document.documentElement.style.setProperty('--accent-1', pal.c1);
+  document.documentElement.style.setProperty('--accent-2', pal.c2);
+  document.documentElement.style.setProperty('--accent-light', pal.light || pal.c2);
+  document.documentElement.style.setProperty('--bg-1', pal.bg1 || '#2d0a4e');
+  document.documentElement.style.setProperty('--bg-2', pal.bg2 || '#5b1a8a');
+  const cp = document.getElementById('colorPrimary');
+  const cs = document.getElementById('colorSecondary');
+  if (cp) cp.value = pal.c1;
+  if (cs) cs.value = pal.c2;
+  document.querySelectorAll('#paletteSwatches .swatch').forEach(sw => {
+    sw.classList.toggle('active', sw.dataset.pal === pal.id);
+  });
+  if (chartInstance) renderChart();
+  if (typeChartInstance) renderTypeChart();
+  if (sobresChartInstance) renderSobres();
+}
+function populateFontsAndColors() {
+  const sel = document.getElementById('fontSelect');
+  if (sel) {
+    sel.innerHTML = '';
+    FONTS.forEach(f => {
+      const o = document.createElement('option');
+      o.value = f.id; o.textContent = f.name;
+      sel.appendChild(o);
+    });
+    sel.value = localStorage.getItem(FAMILY_KEY) || 'Outfit';
+  }
+  const sw = document.getElementById('paletteSwatches');
+  if (sw) {
+    sw.innerHTML = '';
+    PALETTES.forEach(p => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'swatch'; b.dataset.pal = p.id; b.title = p.name;
+      b.style.background = `linear-gradient(135deg, ${p.c1}, ${p.c2})`;
+      b.addEventListener('click', () => {
+        localStorage.setItem(PALETTE_KEY, JSON.stringify(p));
+        applyColors();
+        showToast(`Paleta: ${p.name}`, 'success');
+      });
+      sw.appendChild(b);
+    });
+  }
+  applyFont();
+  applyColors();
+}
 
 /* ============ PIN ============ */
 function renderPinDots() {
   document.querySelectorAll('#pinDisplay .pin-dot').forEach((d, i) => d.classList.toggle('filled', i < pinBuffer.length));
 }
 function updatePinError(m) { const e = document.getElementById('pinError'); if (e) e.textContent = m || ''; }
+function enterApp(isPanic = false) {
+  panicMode = isPanic;
+  if (isPanic) state = defaultState();
+  document.getElementById('pinScreen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  pinBuffer = ''; renderPinDots(); updatePinError('');
+  render(); setupAutoLock();
+  if (pendingAction) { const a = pendingAction; pendingAction = null; setTimeout(() => openModal(a), 400); }
+}
 function handlePinKey(key) {
   if (key === 'clear') { pinBuffer = ''; renderPinDots(); updatePinError(''); return; }
   if (key === 'del') { pinBuffer = pinBuffer.slice(0, -1); renderPinDots(); return; }
@@ -828,20 +975,8 @@ function handlePinKey(key) {
     setTimeout(() => {
       const panicPin = localStorage.getItem(PANIC_PIN_KEY);
       const isPanic = panicPin && pinBuffer === panicPin && panicPin !== currentPin;
-      if (pinBuffer === currentPin || isPanic) {
-        if (isPanic) {
-          panicMode = true;
-          state = { deposits: [], trash: [], goal: 0, categories: ['General'], debts: [] };
-        } else {
-          panicMode = false;
-        }
-        document.getElementById('pinScreen').style.display = 'none';
-        document.getElementById('app').style.display = 'block';
-        pinBuffer = ''; renderPinDots(); updatePinError('');
-        render();
-        setupAutoLock();
-        if (pendingAction) { const a = pendingAction; pendingAction = null; setTimeout(() => openModal(a), 400); }
-      } else {
+      if (pinBuffer === currentPin || isPanic) enterApp(!!isPanic);
+      else {
         pinAttempts++; updatePinError('PIN incorrecto. Intenta de nuevo.');
         pinBuffer = ''; renderPinDots();
         if (pinAttempts >= 5) {
@@ -854,8 +989,8 @@ function handlePinKey(key) {
   }
 }
 function initPinKeypad() {
-  const k = document.getElementById('pinKeypad'); if (!k) return;
-  if (k.dataset.bound === 'true') return; k.dataset.bound = 'true';
+  const k = document.getElementById('pinKeypad'); if (!k || k.dataset.bound === 'true') return;
+  k.dataset.bound = 'true';
   k.addEventListener('click', (e) => {
     const b = e.target.closest('.pin-key'); if (!b || b.disabled) return;
     playButtonSound();
@@ -864,7 +999,7 @@ function initPinKeypad() {
   });
 }
 function openPinModal() { document.getElementById('oldPin').value = ''; document.getElementById('newPin').value = ''; document.getElementById('confirmPin').value = ''; document.getElementById('pinModalOverlay').classList.add('active'); }
-function closePinModal() { const e = document.getElementById('pinModalOverlay'); if (e) e.classList.remove('active'); }
+function closePinModal() { document.getElementById('pinModalOverlay')?.classList.remove('active'); }
 function confirmPinChange() {
   const btn = document.getElementById('btnConfirmPinModal');
   const o = document.getElementById('oldPin').value.trim(), n = document.getElementById('newPin').value.trim(), c = document.getElementById('confirmPin').value.trim();
@@ -874,35 +1009,109 @@ function confirmPinChange() {
   withLoading(btn, () => { currentPin = n; profiles[activeProfileId].pin = n; saveProfiles(); closePinModal(); showToast('PIN cambiado con éxito', 'success'); });
 }
 
-/* ============ META ============ */
-function openGoalModal() { document.getElementById('goalInput').value = state.goal || ''; document.getElementById('goalModalOverlay').classList.add('active'); }
-function closeGoalModal() { const e = document.getElementById('goalModalOverlay'); if (e) e.classList.remove('active'); }
+/* ============ BIOMETRÍA ============ */
+async function registerBiometric() {
+  if (!window.PublicKeyCredential) { showToast('Biometría no soportada en este navegador', 'error'); return; }
+  try {
+    const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    if (!available) { showToast('Huella/rostro no disponible en este dispositivo', 'error'); return; }
+    const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
+    const userId = new Uint8Array(16); crypto.getRandomValues(userId);
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'Gestor de Ahorro' },
+        user: { id: userId, name: 'usuario_' + activeProfileId, displayName: profiles[activeProfileId]?.name || 'Usuario' },
+        pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+        timeout: 60000
+      }
+    });
+    if (cred) {
+      const idStr = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+      localStorage.setItem(BIO_KEY + '_' + activeProfileId, idStr);
+      showToast('Huella/rostro activado ✅', 'success');
+      updateBiometricUI(); updateSoundButtonsUI();
+    }
+  } catch (e) { showToast('Cancelado o error al activar biometría', 'error'); }
+}
+function disableBiometric() {
+  localStorage.removeItem(BIO_KEY + '_' + activeProfileId);
+  updateBiometricUI(); updateSoundButtonsUI();
+  showToast('Biometría desactivada', 'success');
+}
+function updateBiometricUI() {
+  const btn = document.getElementById('btnBiometric');
+  if (btn) btn.style.display = localStorage.getItem(BIO_KEY + '_' + activeProfileId) ? 'block' : 'none';
+}
+async function unlockWithBiometric() {
+  const idStr = localStorage.getItem(BIO_KEY + '_' + activeProfileId);
+  if (!idStr) return;
+  try {
+    const rawId = Uint8Array.from(atob(idStr), c => c.charCodeAt(0));
+    const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
+    const assertion = await navigator.credentials.get({
+      publicKey: { challenge, allowCredentials: [{ id: rawId, type: 'public-key' }], userVerification: 'required', timeout: 60000 }
+    });
+    if (assertion) enterApp(false);
+  } catch (e) { showToast('Verificación cancelada', 'error'); }
+}
+
+/* ============ METAS ============ */
+function openGoalModal() {
+  renderGoalModalList();
+  document.getElementById('newGoalName').value = '';
+  document.getElementById('goalInput').value = '';
+  document.getElementById('goalModalOverlay').classList.add('active');
+}
+function closeGoalModal() { document.getElementById('goalModalOverlay')?.classList.remove('active'); }
+function renderGoalModalList() {
+  const list = document.getElementById('goalModalList'); if (!list) return;
+  list.innerHTML = '';
+  if (!state.goals.length) { list.innerHTML = '<div class="empty-msg">Sin metas</div>'; return; }
+  state.goals.forEach((g, idx) => {
+    const row = document.createElement('div');
+    row.className = 'goal-mini';
+    row.innerHTML = `<span>${idx === 0 ? '⭐ ' : '📌 '}${g.name} — ${formatMoney(g.target)}</span><button class="btn tiny danger" data-delg="${g.id}">🗑️</button>`;
+    list.appendChild(row);
+  });
+  list.querySelectorAll('[data-delg]').forEach(b => b.addEventListener('click', () => {
+    state.goals = state.goals.filter(g => g.id !== b.dataset.delg);
+    if (!state.goals.length) state.goals.push({ id: 'g_main', name: 'Meta Principal', target: 0 });
+    state.goal = state.goals[0].target || 0;
+    saveState(); renderGoalModalList(); render();
+  }));
+}
 function confirmGoal() {
   const btn = document.getElementById('btnConfirmGoalModal');
-  const v = Number(document.getElementById('goalInput').value);
-  if (!v || v <= 0) { showToast('Ingresa un monto válido', 'error'); return; }
-  withLoading(btn, () => { state.goal = Math.round(v); saveState(); render(); closeGoalModal(); showToast('Meta guardada con éxito', 'success'); });
+  const name = (document.getElementById('newGoalName').value.trim()) || 'Meta Principal';
+  const target = Number(document.getElementById('goalInput').value);
+  if (!target || target <= 0) { showToast('Ingresa un monto válido', 'error'); return; }
+  withLoading(btn, () => {
+    state.goals.push({ id: 'g_' + Date.now(), name, target: Math.round(target * 100) / 100 });
+    state.goal = state.goals[0].target || 0;
+    saveState(); render(); renderGoalModalList();
+    document.getElementById('newGoalName').value = '';
+    document.getElementById('goalInput').value = '';
+    showToast(`Meta "${name}" agregada`, 'success');
+  });
 }
 
 /* ============ PERFILES ============ */
 function openProfilesModal() { renderProfilesList(); document.getElementById('profilesModalOverlay').classList.add('active'); }
-function closeProfilesModal() { const e = document.getElementById('profilesModalOverlay'); if (e) e.classList.remove('active'); }
+function closeProfilesModal() { document.getElementById('profilesModalOverlay')?.classList.remove('active'); }
 function renderProfilesList() {
   const list = document.getElementById('profilesList'); if (!list) return;
   list.innerHTML = '';
   Object.entries(profiles).forEach(([id, p]) => {
     const row = document.createElement('div');
     row.className = 'profile-item' + (id === activeProfileId ? ' active' : '');
-    row.innerHTML = `<div class="profile-name">${p.name}${id === activeProfileId ? ' ✓' : ''}</div>
-      <div class="profile-actions">
-        ${id !== activeProfileId ? `<button class="btn tiny secondary" data-switch="${id}">Cambiar</button>` : ''}
-        ${id !== 'principal' ? `<button class="btn tiny danger" data-delete="${id}">🗑️</button>` : ''}
-      </div>`;
+    row.innerHTML = `<div class="profile-name">${p.name}${id === activeProfileId ? ' ✓' : ''}</div><div class="profile-actions">${id !== activeProfileId ? `<button class="btn tiny secondary" data-switch="${id}">Cambiar</button>` : ''}${id !== 'principal' ? `<button class="btn tiny danger" data-delete="${id}">🗑️</button>` : ''}</div>`;
     list.appendChild(row);
   });
   list.querySelectorAll('[data-switch]').forEach(b => b.addEventListener('click', () => {
     activeProfileId = b.dataset.switch; localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId);
-    loadState(); closeProfilesModal(); render(); showToast(`Perfil cambiado a ${profiles[activeProfileId].name}`, 'success');
+    loadState(); closeProfilesModal(); render(); updateBiometricUI(); showToast(`Perfil: ${profiles[activeProfileId].name}`, 'success');
   }));
   list.querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => {
     if (!confirm(`¿Eliminar perfil "${profiles[b.dataset.delete].name}"?`)) return;
@@ -917,8 +1126,7 @@ function addProfile() {
   if (!name) { showToast('Ingresa un nombre', 'error'); return; }
   if (!/^\d{4}$/.test(pin)) { showToast('El PIN debe tener 4 dígitos', 'error'); return; }
   withLoading(btn, () => {
-    const id = 'p_' + Date.now();
-    profiles[id] = { name, pin }; saveProfiles();
+    const id = 'p_' + Date.now(); profiles[id] = { name, pin }; saveProfiles();
     document.getElementById('newProfileName').value = ''; document.getElementById('newProfilePin').value = '';
     renderProfilesList(); showToast(`Perfil "${name}" creado`, 'success');
   });
@@ -926,11 +1134,10 @@ function addProfile() {
 
 /* ============ EXPORTAR / IMPORTAR ============ */
 function exportData() {
-  const data = { version: 3, exportDate: new Date().toISOString(), deposits: state.deposits, trash: state.trash, goal: state.goal, categories: state.categories, debts: state.debts };
+  const data = { version: 4, exportDate: new Date().toISOString(), deposits: state.deposits, trash: state.trash, goal: state.goal, goals: state.goals, categories: state.categories, debts: state.debts, recurring: state.recurring };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url;
-  a.download = `ahorro-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+  const a = document.createElement('a'); a.href = url; a.download = `ahorro-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
   a.click(); URL.revokeObjectURL(url); showToast('Respaldo descargado', 'success');
 }
 function importData(file) {
@@ -940,11 +1147,10 @@ function importData(file) {
       const data = JSON.parse(e.target.result);
       if (!data || !Array.isArray(data.deposits)) { showToast('Archivo inválido', 'error'); return; }
       if (!confirm('¿Reemplazar todos los datos actuales con el respaldo?')) return;
-      state.deposits = data.deposits;
-      state.trash = data.trash || [];
-      state.goal = data.goal || 0;
-      state.categories = data.categories || ['General'];
-      state.debts = data.debts || [];
+      state.deposits = data.deposits; state.trash = data.trash || []; state.goal = data.goal || 0;
+      state.goals = data.goals || [{ id: 'g_main', name: 'Meta Principal', target: state.goal }];
+      state.categories = data.categories || ['General']; state.debts = data.debts || [];
+      state.recurring = data.recurring || state.recurring;
       saveState(); render(); showToast('Respaldo importado con éxito', 'success');
     } catch { showToast('Error al leer el archivo', 'error'); }
   };
@@ -952,14 +1158,13 @@ function importData(file) {
 }
 function exportPDF() {
   const total = getBalance();
-  let html = `<html><head><title>Reporte de Ahorro</title><style>body{font-family:Arial;padding:30px;color:#2d0a4e;}h1{color:#8b2fc9;}h2{color:#d946a8;margin-top:24px;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{padding:8px;border-bottom:1px solid #ddd;font-size:13px;}th{background:#f5e6ff;color:#5b1a8a;}.total{font-size:20px;font-weight:bold;color:#d946a8;margin-top:16px;}.deposit{color:#22a06b;}.withdraw{color:#e53e3e;}</style></head><body><h1>💰 Reporte de Ahorro</h1><p>Generado: ${new Date().toLocaleString('es-ES')}</p><p class="total">Balance total: ${formatMoney(total)}</p>${state.goal ? `<p>Meta: ${formatMoney(state.goal)}</p>` : ''}<h2>Movimientos</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Monto</th><th>Nota</th></tr>`;
+  let html = `<html><head><title>Reporte de Ahorro</title><style>body{font-family:Arial;padding:30px;color:#2d0a4e;}h1{color:#8b2fc9;}h2{color:#d946a8;margin-top:24px;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{padding:8px;border-bottom:1px solid #ddd;font-size:13px;}th{background:#f5e6ff;color:#5b1a8a;}.total{font-size:20px;font-weight:bold;color:#d946a8;margin-top:16px;}.deposit{color:#22a06b;}.withdraw{color:#e53e3e;}</style></head><body><h1>💰 Reporte de Ahorro</h1><p>Generado: ${new Date().toLocaleString('es-ES')}</p><p class="total">Balance total: ${formatMoney(total)}</p><h2>Movimientos</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Monto</th><th>Nota</th></tr>`;
   state.deposits.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(d => {
     html += `<tr><td>${formatDate(d.date)}</td><td class="${d.type}">${d.type === 'deposit' ? '✅ Depósito' : '❌ Extracción'}</td><td>${d.category || 'General'}</td><td class="${d.type}">${d.type === 'deposit' ? '+' : '-'}${formatMoney(d.amount)}</td><td>${d.note || '—'}</td></tr>`;
   });
   html += `</table></body></html>`;
   const blob = new Blob([html], { type: 'text/html' }); const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url;
-  a.download = `reporte-ahorro-${new Date().toISOString().slice(0, 10)}.html`;
+  const a = document.createElement('a'); a.href = url; a.download = `reporte-ahorro-${new Date().toISOString().slice(0, 10)}.html`;
   a.click(); URL.revokeObjectURL(url); showToast('Reporte descargado', 'success');
 }
 function exportExcel() {
@@ -987,31 +1192,67 @@ function simulate() {
     let total = initial; for (let i = 0; i < months; i++) total = (total + monthly) * (1 + mr);
     const invested = initial + (monthly * months), interest = total - invested;
     const r = document.getElementById('simResult'); r.classList.add('show');
-    r.innerHTML = `<div>💰 <strong>Monto final: ${formatMoney(Math.round(total))}</strong></div>
-      <div style="margin-top:8px;">📊 Total invertido: ${formatMoney(invested)}</div>
-      <div>✨ Intereses ganados: <strong style="color:#4ade80;">+${formatMoney(Math.round(interest))}</strong></div>
-      <div style="margin-top:8px;font-size:12px;color:rgba(255,255,255,0.6);">Plazo: ${years} año${years === 1 ? '' : 's'} (${months} meses) · Tasa: ${rate}% anual</div>`;
+    r.innerHTML = `<div>💰 <strong>Monto final: ${formatMoney(Math.round(total))}</strong></div><div style="margin-top:8px;">📊 Total invertido: ${formatMoney(invested)}</div><div>✨ Intereses ganados: <strong style="color:#4ade80;">+${formatMoney(Math.round(interest))}</strong></div>`;
   });
 }
 
-/* ============ TEMA / DISCREET / FONT / CONTRAST ============ */
+/* ============ TEMA + FUENTE + COLORES ============ */
 function applyTheme() {
   const t = localStorage.getItem(THEME_KEY) || 'dark';
   document.body.classList.toggle('light-theme', t === 'light');
+  document.body.classList.toggle('theme-amoled', t === 'amoled');
+  document.body.classList.toggle('theme-ocean', t === 'ocean');
+  document.body.classList.toggle('theme-emerald', t === 'emerald');
+  document.body.classList.toggle('theme-sunset', t === 'sunset');
   updateThemeUI();
   document.body.classList.toggle('discreet', localStorage.getItem(DISCREET_KEY) === 'true');
-  document.body.classList.toggle('large-font', localStorage.getItem(FONT_KEY) === 'true');
+  document.body.classList.toggle('large-font', localStorage.getItem(LARGE_KEY) === 'true');
   document.body.classList.toggle('high-contrast', localStorage.getItem(CONTRAST_KEY) === 'true');
+  applyFont();
+  applyColors();
 }
 function updateThemeUI() {
   const t = localStorage.getItem(THEME_KEY) || 'dark';
-  const d = document.getElementById('themeStatusDesc');
-  if (d) d.textContent = `Tema actual: ${t === 'light' ? 'Claro ☀️' : 'Oscuro 🌙'}`;
+  const map = { dark: 'Oscuro 🌙', light: 'Claro ☀️', amoled: 'AMOLED Negro ⚫', ocean: 'Océano 🌊', emerald: 'Esmeralda 🌿', sunset: 'Atardecer 🌅' };
+  const d = document.getElementById('themeStatusDesc'); if (d) d.textContent = `Tema actual: ${map[t] || t}`;
+  const ts = document.getElementById('themeSelect'); if (ts && ts.value !== t) ts.value = t;
 }
-function toggleTheme() {
-  const c = localStorage.getItem(THEME_KEY) || 'dark';
-  localStorage.setItem(THEME_KEY, c === 'dark' ? 'light' : 'dark');
-  applyTheme(); renderChart(); renderTypeChart(); renderSobres(); updateSoundButtonsUI();
+
+/* ============ AHORRO RECURRENTE ============ */
+function checkRecurringBanner() {
+  const banner = document.getElementById('recurringBanner');
+  const text = document.getElementById('recurringText');
+  if (!banner) return;
+  const r = state.recurring;
+  const today = new Date();
+  const todayISO = today.toISOString().slice(0, 10);
+  if (!r || !r.enabled || !(r.amount > 0)) { banner.style.display = 'none'; return; }
+  if (today.getDay() !== Number(r.day) || r.lastRun === todayISO) { banner.style.display = 'none'; return; }
+  banner.style.display = 'flex';
+  if (text) text.textContent = `💰 Ahorro programado pendiente: ${formatMoney(r.amount)} (${r.category || 'General'})`;
+}
+function applyRecurring() {
+  const r = state.recurring; if (!r || !r.enabled) return;
+  const todayISO = new Date().toISOString().slice(0, 10);
+  state.deposits.push({
+    id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    type: 'deposit',
+    amount: Math.round(r.amount * 100) / 100,
+    date: todayISO,
+    note: 'Ahorro programado semanal',
+    category: r.category || 'General'
+  });
+  r.lastRun = todayISO;
+  saveState(); render();
+  playDepositSound(); speakText('Su depósito ha llegado con éxito');
+  showToast(`¡Ahorro programado de ${formatMoney(r.amount)} registrado!`, 'success');
+  launchConfetti();
+}
+function skipRecurring() {
+  const todayISO = new Date().toISOString().slice(0, 10);
+  state.recurring.lastRun = todayISO;
+  saveState(); checkRecurringBanner();
+  showToast('Omitido por hoy', 'info');
 }
 
 /* ============ AUTO-BLOQUEO ============ */
@@ -1028,7 +1269,7 @@ function setupAutoLock() {
       closeSettingsModal(); closeModal();
     }, mins * 60 * 1000);
   };
-  ['click','keydown','mousemove','touchstart'].forEach(ev => document.addEventListener(ev, reset, { passive: true }));
+  ['click', 'keydown', 'mousemove', 'touchstart'].forEach(ev => document.addEventListener(ev, reset, { passive: true }));
   reset();
 }
 
@@ -1048,13 +1289,11 @@ function scheduleDailyReminder() {
     if (Notification.permission !== 'granted') return;
     const today = new Date().toISOString().slice(0, 10);
     const savedToday = state.deposits.some(d => d.date === today && d.type === 'deposit');
-    const hour = new Date().getHours();
-    if (!savedToday && hour >= 20) {
+    if (!savedToday && new Date().getHours() >= 20) {
       const streak = getCurrentStreak();
-      if (streak > 0) new Notification('🔥 Racha en peligro', { body: `¡Te quedan horas para no perder tu racha de ${streak} días!` });
-      else new Notification('💰 Recordatorio', { body: '¡Hoy aún no has ahorrado!' });
+      new Notification('🔥 Racha en peligro', { body: streak > 0 ? `¡No pierdas tu racha de ${streak} días!` : '¡Hoy aún no has ahorrado!' });
     }
-  }, 60 * 60 * 1000);
+  }, 3600000);
 }
 
 /* ============ CIFRADO ============ */
@@ -1069,7 +1308,7 @@ function toggleEncryption() {
   }
 }
 
-/* ============ CLOUD (resumen) ============ */
+/* ============ CLOUD ============ */
 function openCloudModal() {
   document.getElementById('googleClientId').value = localStorage.getItem('cloud_google_id') || '';
   document.getElementById('dropboxToken').value = localStorage.getItem('cloud_dropbox_token') || '';
@@ -1086,7 +1325,7 @@ function openCloudModal() {
   updateCloudFieldsVisibility();
   document.getElementById('cloudModalOverlay').classList.add('active');
 }
-function closeCloudModal() { const e = document.getElementById('cloudModalOverlay'); if (e) e.classList.remove('active'); }
+function closeCloudModal() { document.getElementById('cloudModalOverlay')?.classList.remove('active'); }
 function updateCloudFieldsVisibility() {
   const v = document.getElementById('cloudProvider')?.value || 'google_drive';
   const map = { google_drive: 'cloudFieldsGoogle', dropbox: 'cloudFieldsDropbox', onedrive: 'cloudFieldsOneDrive', webdav: 'cloudFieldsWebdav', github_gist: 'cloudFieldsGist', custom_url: 'cloudFieldsCustom' };
@@ -1111,7 +1350,7 @@ function saveCloudConfig() {
 async function cloudBackup() {
   const btn = document.getElementById('btnCloudBackup');
   const provider = saveCloudConfig();
-  const payload = JSON.stringify({ version: 3, exportDate: new Date().toISOString(), deposits: state.deposits, trash: state.trash, goal: state.goal, categories: state.categories, debts: state.debts }, null, 2);
+  const payload = JSON.stringify({ version: 4, exportDate: new Date().toISOString(), deposits: state.deposits, trash: state.trash, goal: state.goal, goals: state.goals, categories: state.categories, debts: state.debts, recurring: state.recurring }, null, 2);
   withLoading(btn, async () => {
     try {
       if (provider === 'github_gist') {
@@ -1120,27 +1359,21 @@ async function cloudBackup() {
         if (!token) { showToast('Ingresa tu token de GitHub Gist', 'error'); return; }
         const filename = `ahorro-respaldo-${activeProfileId}.json`;
         let res;
-        if (gistId) {
-          res = await fetch(`https://api.github.com/gists/${gistId}`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ files: { [filename]: { content: payload } } }) });
-        } else {
-          res = await fetch('https://api.github.com/gists', { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ description: 'Respaldo Gestor de Ahorro', public: false, files: { [filename]: { content: payload } } }) });
-        }
+        if (gistId) res = await fetch(`https://api.github.com/gists/${gistId}`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ files: { [filename]: { content: payload } } }) });
+        else res = await fetch('https://api.github.com/gists', { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ description: 'Respaldo Gestor de Ahorro', public: false, files: { [filename]: { content: payload } } }) });
         if (!res.ok) throw new Error('Error GitHub Gist: ' + res.status);
         const data = await res.json();
-        document.getElementById('gistId').value = data.id;
-        localStorage.setItem('cloud_gist_id', data.id);
+        document.getElementById('gistId').value = data.id; localStorage.setItem('cloud_gist_id', data.id);
         showToast(`Respaldo subido a GitHub Gist (${data.id})`, 'success');
       } else if (provider === 'webdav') {
-        const url = document.getElementById('webdavUrl').value.trim();
-        const user = document.getElementById('webdavUser').value.trim();
-        const pass = document.getElementById('webdavPass').value;
+        const url = document.getElementById('webdavUrl').value.trim(), user = document.getElementById('webdavUser').value.trim(), pass = document.getElementById('webdavPass').value;
         if (!url) { showToast('Ingresa la URL WebDAV', 'error'); return; }
         const headers = { 'Content-Type': 'application/json' }; if (user) headers['Authorization'] = 'Basic ' + btoa(`${user}:${pass}`);
         const res = await fetch(url, { method: 'PUT', headers, body: payload });
         if (!res.ok) throw new Error('Error WebDAV: ' + res.status);
         showToast('Respaldo subido a WebDAV', 'success');
       } else if (provider === 'custom_url') {
-        const url = document.getElementById('customUrl').value.trim(); const token = document.getElementById('customToken').value.trim();
+        const url = document.getElementById('customUrl').value.trim(), token = document.getElementById('customToken').value.trim();
         if (!url) { showToast('Ingresa la URL', 'error'); return; }
         const headers = { 'Content-Type': 'application/json' }; if (token) headers['Authorization'] = token;
         const res = await fetch(url, { method: 'POST', headers, body: payload });
@@ -1149,12 +1382,10 @@ async function cloudBackup() {
       } else if (provider === 'dropbox') {
         const token = document.getElementById('dropboxToken').value.trim();
         if (!token) { showToast('Ingresa token de Dropbox', 'error'); return; }
-        const res = await fetch('https://content.dropboxapi.com/2/files/upload', {
-          method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Dropbox-API-Arg': JSON.stringify({ path: `/ahorro-respaldo-${activeProfileId}.json`, mode: 'overwrite', autorename: true, mute: false }), 'Content-Type': 'application/octet-stream' }, body: payload
-        });
+        const res = await fetch('https://content.dropboxapi.com/2/files/upload', { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Dropbox-API-Arg': JSON.stringify({ path: `/ahorro-respaldo-${activeProfileId}.json`, mode: 'overwrite', autorename: true, mute: false }), 'Content-Type': 'application/octet-stream' }, body: payload });
         if (!res.ok) throw new Error('Error Dropbox: ' + res.status);
         showToast('Respaldo subido a Dropbox', 'success');
-      } else { showToast('Configuración guardada. Usa Gist/WebDAV/URL para subida directa.', 'info'); }
+      } else showToast('Configuración guardada', 'info');
     } catch (err) { showToast(err.message || 'Error al subir', 'error'); }
   });
 }
@@ -1165,19 +1396,19 @@ async function cloudDownload() {
     try {
       let text = null;
       if (provider === 'webdav') {
-        const url = document.getElementById('webdavUrl').value.trim(); const user = document.getElementById('webdavUser').value.trim(); const pass = document.getElementById('webdavPass').value;
+        const url = document.getElementById('webdavUrl').value.trim(), user = document.getElementById('webdavUser').value.trim(), pass = document.getElementById('webdavPass').value;
         if (!url) { showToast('Ingresa la URL WebDAV', 'error'); return; }
         const headers = {}; if (user) headers['Authorization'] = 'Basic ' + btoa(`${user}:${pass}`);
         const res = await fetch(url, { headers }); if (!res.ok) throw new Error('Error WebDAV: ' + res.status);
         text = await res.text();
       } else if (provider === 'custom_url') {
-        const url = document.getElementById('customUrl').value.trim(); const token = document.getElementById('customToken').value.trim();
+        const url = document.getElementById('customUrl').value.trim(), token = document.getElementById('customToken').value.trim();
         if (!url) { showToast('Ingresa la URL', 'error'); return; }
         const headers = {}; if (token) headers['Authorization'] = token;
         const res = await fetch(url, { headers }); if (!res.ok) throw new Error('Error servidor: ' + res.status);
         text = await res.text();
       } else if (provider === 'github_gist') {
-        const token = document.getElementById('gistToken').value.trim(); const gistId = document.getElementById('gistId').value.trim();
+        const token = document.getElementById('gistToken').value.trim(), gistId = document.getElementById('gistId').value.trim();
         if (!token || !gistId) { showToast('Ingresa token e ID del Gist', 'error'); return; }
         const res = await fetch(`https://api.github.com/gists/${gistId}`, { headers: { 'Authorization': `Bearer ${token}` } });
         if (!res.ok) throw new Error('Error Gist: ' + res.status);
@@ -1188,115 +1419,71 @@ async function cloudDownload() {
         const res = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Dropbox-API-Arg': JSON.stringify({ path: `/ahorro-respaldo-${activeProfileId}.json` }) } });
         if (!res.ok) throw new Error('Error Dropbox: ' + res.status);
         text = await res.text();
-      } else { showToast('Este proveedor requiere OAuth o usar Exportar/Importar JSON', 'info'); return; }
+      } else { showToast('Usa Exportar/Importar JSON para este proveedor', 'info'); return; }
       if (!text) throw new Error('No se encontró respaldo');
       const data = JSON.parse(text);
       if (!data || !Array.isArray(data.deposits)) throw new Error('Respaldo inválido');
-      if (!confirm('¿Reemplazar los datos actuales con el respaldo de la nube?')) return;
+      if (!confirm('¿Reemplazar los datos actuales con el respaldo?')) return;
       state.deposits = data.deposits; state.trash = data.trash || []; state.goal = data.goal || 0;
+      state.goals = data.goals || [{ id: 'g_main', name: 'Meta Principal', target: state.goal }];
       state.categories = data.categories || ['General']; state.debts = data.debts || [];
+      state.recurring = data.recurring || state.recurring;
       saveState(); render(); closeCloudModal(); showToast('Respaldo importado con éxito', 'success');
     } catch (err) { showToast(err.message || 'Error al descargar', 'error'); }
   });
 }
 
-/* ============ SOBRES / DEUDAS MODALES ============ */
+/* ============ SOBRES / DEUDAS / WRAPPED ============ */
 function openSobreModal() { document.getElementById('newSobreName').value = ''; document.getElementById('sobreModalOverlay').classList.add('active'); }
-function closeSobreModal() { const e = document.getElementById('sobreModalOverlay'); if (e) e.classList.remove('active'); }
+function closeSobreModal() { document.getElementById('sobreModalOverlay')?.classList.remove('active'); }
 function saveSobre() {
-  const btn = document.getElementById('btnSaveSobre');
-  const name = document.getElementById('newSobreName').value.trim();
+  const btn = document.getElementById('btnSaveSobre'), name = document.getElementById('newSobreName').value.trim();
   if (!name) { showToast('Ingresa un nombre', 'error'); return; }
   if (state.categories.includes(name)) { showToast('Ese sobre ya existe', 'error'); return; }
   withLoading(btn, () => { state.categories.push(name); saveState(); render(); closeSobreModal(); showToast(`Sobre "${name}" creado`, 'success'); });
 }
 function openDebtModal() { document.getElementById('debtName').value = ''; document.getElementById('debtAmount').value = ''; document.getElementById('debtType').value = 'debo'; document.getElementById('debtModalOverlay').classList.add('active'); }
-function closeDebtModal() { const e = document.getElementById('debtModalOverlay'); if (e) e.classList.remove('active'); }
+function closeDebtModal() { document.getElementById('debtModalOverlay')?.classList.remove('active'); }
 function saveDebt() {
-  const btn = document.getElementById('btnSaveDebt');
-  const name = document.getElementById('debtName').value.trim();
-  const amount = Number(document.getElementById('debtAmount').value);
-  const type = document.getElementById('debtType').value;
+  const btn = document.getElementById('btnSaveDebt'), name = document.getElementById('debtName').value.trim(), amount = Number(document.getElementById('debtAmount').value), type = document.getElementById('debtType').value;
   if (!name) { showToast('Ingresa un nombre', 'error'); return; }
   if (!amount || amount <= 0) { showToast('Ingresa un monto válido', 'error'); return; }
-  withLoading(btn, () => {
-    state.debts.push({ id: 'd_' + Date.now(), name, amount: Math.round(amount), type, payments: [] });
-    saveState(); render(); closeDebtModal(); showToast('Deuda registrada', 'success');
-  });
+  withLoading(btn, () => { state.debts.push({ id: 'd_' + Date.now(), name, amount: Math.round(amount * 100) / 100, type, payments: [] }); saveState(); render(); closeDebtModal(); showToast('Deuda registrada', 'success'); });
 }
-
-/* ============ WRAPPED ============ */
 function openWrapped() {
   const year = new Date().getFullYear();
-  const yearDeposits = state.deposits.filter(d => new Date(d.date + 'T00:00:00').getFullYear() === year);
-  const totalDep = yearDeposits.filter(d => d.type === 'deposit').reduce((a, d) => a + d.amount, 0);
-  const totalWith = yearDeposits.filter(d => d.type === 'withdraw').reduce((a, d) => a + d.amount, 0);
-  const countDep = yearDeposits.filter(d => d.type === 'deposit').length;
+  const yd = state.deposits.filter(d => new Date(d.date + 'T00:00:00').getFullYear() === year);
+  const totalDep = yd.filter(d => d.type === 'deposit').reduce((a, d) => a + d.amount, 0);
+  const totalWith = yd.filter(d => d.type === 'withdraw').reduce((a, d) => a + d.amount, 0);
   const maxStreak = getMaxStreak();
   const groups = {};
-  yearDeposits.forEach(d => {
-    const dt = new Date(d.date + 'T00:00:00');
-    const k = dt.getMonth();
-    if (!groups[k]) groups[k] = 0;
-    groups[k] += d.type === 'deposit' ? d.amount : -d.amount;
-  });
-  let bestM = 0, bestKey = null;
-  Object.entries(groups).forEach(([k, v]) => { if (v > bestM) { bestM = v; bestKey = k; } });
+  yd.forEach(d => { const dt = new Date(d.date + 'T00:00:00'); const k = dt.getMonth(); if (!groups[k]) groups[k] = 0; groups[k] += d.type === 'deposit' ? d.amount : -d.amount; });
+  let bestM = 0, bestKey = null; Object.entries(groups).forEach(([k, v]) => { if (v > bestM) { bestM = v; bestKey = k; } });
   const bestMonthName = bestKey !== null ? MONTHS[Number(bestKey)] : '—';
-  const cats = {};
-  yearDeposits.forEach(d => { const c = d.category || 'General'; cats[c] = (cats[c] || 0) + (d.type === 'deposit' ? d.amount : 0); });
-  let topCat = '—', topCatVal = 0;
-  Object.entries(cats).forEach(([c, v]) => { if (v > topCatVal) { topCatVal = v; topCat = c; } });
-
   document.getElementById('wrappedYearLabel').textContent = `Resumen del año ${year}`;
   document.getElementById('wrappedStats').innerHTML = `
     <div class="config-item"><span>💰 Total ahorrado</span><strong>${formatMoney(totalDep)}</strong></div>
     <div class="config-item"><span>➖ Total extraído</span><strong>${formatMoney(totalWith)}</strong></div>
     <div class="config-item"><span>🔥 Mejor racha</span><strong>${maxStreak} días</strong></div>
-    <div class="config-item"><span>🏆 Mejor mes</span><strong>${bestMonthName} (${formatMoney(bestM)})</strong></div>
-    <div class="config-item"><span>📁 Sobre top</span><strong>${topCat}</strong></div>
-  `;
-
-  // Dibujar imagen
-  const canvas = document.getElementById('wrappedCanvas');
-  const ctx = canvas.getContext('2d');
+    <div class="config-item"><span>🏆 Mejor mes</span><strong>${bestMonthName} (${formatMoney(bestM)})</strong></div>`;
+  const canvas = document.getElementById('wrappedCanvas'); const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   const grad = ctx.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, '#2d0a4e'); grad.addColorStop(0.5, '#5b1a8a'); grad.addColorStop(1, '#d946a8');
   ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 44px Poppins, sans-serif';
-  ctx.fillText('🎁 Mi Wrapped', W / 2, 90);
-  ctx.font = 'bold 32px Poppins, sans-serif'; ctx.fillStyle = '#f8a5d6';
-  ctx.fillText(String(year), W / 2, 140);
-
-  const lines = [
-    ['💰 Total ahorrado', formatMoney(totalDep)],
-    ['➖ Total extraído', formatMoney(totalWith)],
-    ['🔥 Mejor racha', maxStreak + ' días'],
-    ['🏆 Mejor mes', bestMonthName],
-    ['📁 Sobre top', topCat],
-    ['📅 Depósitos', countDep + ' veces']
-  ];
-  ctx.font = 'bold 26px Poppins, sans-serif';
-  let y = 220;
-  lines.forEach(([label, val]) => {
-    ctx.fillStyle = '#f8a5d6'; ctx.textAlign = 'left';
-    ctx.fillText(label, 60, y);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'right';
-    ctx.fillText(String(val), W - 60, y);
-    y += 75;
-  });
-  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '18px Poppins, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('Generado por Gestor de Ahorro', W / 2, H - 40);
-
+  const ff = getComputedStyle(document.body).fontFamily || 'Outfit, sans-serif';
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = `bold 44px ${ff}`; ctx.fillText('🎁 Mi Wrapped', W / 2, 90);
+  ctx.font = `bold 32px ${ff}`; ctx.fillStyle = '#f8a5d6'; ctx.fillText(String(year), W / 2, 140);
+  const lines = [['💰 Total ahorrado', formatMoney(totalDep)], ['➖ Total extraído', formatMoney(totalWith)], ['🔥 Mejor racha', maxStreak + ' días'], ['🏆 Mejor mes', bestMonthName]];
+  ctx.font = `bold 26px ${ff}`; let y = 230;
+  lines.forEach(([l, v]) => { ctx.fillStyle = '#f8a5d6'; ctx.textAlign = 'left'; ctx.fillText(l, 60, y); ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.fillText(String(v), W - 60, y); y += 85; });
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = `18px ${ff}`; ctx.textAlign = 'center'; ctx.fillText('Generado por Gestor de Ahorro', W / 2, H - 40);
   document.getElementById('wrappedModalOverlay').classList.add('active');
 }
-function closeWrapped() { const e = document.getElementById('wrappedModalOverlay'); if (e) e.classList.remove('active'); }
+function closeWrapped() { document.getElementById('wrappedModalOverlay')?.classList.remove('active'); }
 function downloadWrapped() {
   const c = document.getElementById('wrappedCanvas');
-  const url = c.toDataURL('image/png');
-  const a = document.createElement('a'); a.href = url; a.download = `wrapped-ahorro-${new Date().getFullYear()}.png`;
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `wrapped-ahorro-${new Date().getFullYear()}.png`;
   a.click(); showToast('Imagen descargada', 'success');
 }
 
@@ -1304,15 +1491,17 @@ function downloadWrapped() {
 function startVoiceInput() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { showToast('Tu navegador no soporta dictado por voz', 'error'); return; }
-  const r = new SR();
-  r.lang = 'es-ES'; r.interimResults = false; r.maxAlternatives = 1;
-  showToast('🎤 Escuchando... di un número', 'info');
+  const r = new SR(); r.lang = 'es-ES'; r.interimResults = false; r.maxAlternatives = 1;
+  showToast('🎤 Escuchando... di el monto (y sobre si quieres)', 'info');
   r.onresult = (e) => {
-    const txt = e.results[0][0].transcript;
+    const txt = e.results[0][0].transcript.toLowerCase();
     const n = parseSpanishNumber(txt);
     if (n > 0) {
       const inp = document.getElementById('inputAmount'); if (inp) inp.value = n;
-      showToast(`Monto: ${n} CUP`, 'success');
+      let matchedCat = null;
+      state.categories.forEach(c => { if (c !== 'General' && txt.includes(c.toLowerCase())) matchedCat = c; });
+      if (matchedCat) { const sel = document.getElementById('inputCategory'); if (sel) sel.value = matchedCat; }
+      showToast(`Monto: ${n} CUP${matchedCat ? ' · Sobre: ' + matchedCat : ''}`, 'success');
     } else showToast('No entendí el número', 'error');
   };
   r.onerror = () => showToast('Error al escuchar', 'error');
@@ -1327,7 +1516,7 @@ function parseSpanishNumber(text) {
   text.split(/\s+/).forEach(w => {
     if (map[w] !== undefined) {
       if (w === 'mil') { total += (cur || 1) * 1000; cur = 0; }
-      else if (map[w] >= 100) { total += map[w]; }
+      else if (map[w] >= 100) total += map[w];
       else cur += map[w];
     }
   });
@@ -1341,99 +1530,148 @@ function registerServiceWorker() {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) window.location.reload(); });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-      .then(reg => { reg.update(); })
-      .catch(err => console.warn('Error SW:', err));
+      .then(reg => reg.update()).catch(err => console.warn('Error SW:', err));
   });
 }
 
 /* ============ INICIALIZACIÓN ============ */
 function initApp() {
-  loadProfiles();
-  loadState();
-  applyTheme();
-  renderPinDots();
-  initPinKeypad();
-  registerServiceWorker();
-  updateSoundButtonsUI();
-  setupAutoLock();
+  loadProfiles(); loadState(); applyTheme();
+  renderPinDots(); initPinKeypad(); registerServiceWorker();
+  updateSoundButtonsUI(); updateBiometricUI(); setupAutoLock();
+  populateVoiceSelect();
+  populateFontsAndColors();
 
-  // Atajo PWA desde URL
   const params = new URLSearchParams(window.location.search);
   const action = params.get('action');
   if (action === 'deposit' || action === 'withdraw') pendingAction = action;
 
-  // Sonido global
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button, .btn, .pin-key');
     if (b && !b.disabled) playButtonSound();
   });
 
+  document.getElementById('btnBiometric')?.addEventListener('click', unlockWithBiometric);
+
   document.getElementById('btnDeposit')?.addEventListener('click', () => openModal('deposit'));
   document.getElementById('btnWithdraw')?.addEventListener('click', () => openModal('withdraw'));
-
   document.getElementById('btnCancelModal')?.addEventListener('click', () => withLoading(document.getElementById('btnCancelModal'), closeModal));
   document.getElementById('btnConfirmModal')?.addEventListener('click', confirmModal);
   document.getElementById('modalOverlay')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeModal(); });
   document.getElementById('btnVoiceInput')?.addEventListener('click', startVoiceInput);
 
-  // Engranaje
+  document.getElementById('btnRecApply')?.addEventListener('click', applyRecurring);
+  document.getElementById('btnRecSkip')?.addEventListener('click', skipRecurring);
+
   document.getElementById('settingsBtn')?.addEventListener('click', openSettingsModal);
   document.getElementById('btnCloseSettings')?.addEventListener('click', () => withLoading(document.getElementById('btnCloseSettings'), closeSettingsModal));
   document.getElementById('settingsModalOverlay')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSettingsModal(); });
 
-  // Tema, sonido, voz, discreet, font, contrast
-  document.getElementById('btnThemeToggleModal')?.addEventListener('click', toggleTheme);
+  document.getElementById('themeSelect')?.addEventListener('change', (e) => {
+    localStorage.setItem(THEME_KEY, e.target.value);
+    applyTheme(); renderChart(); renderTypeChart(); renderSobres();
+    showToast('Tema cambiado', 'success');
+  });
+
+  // Selector de fuente
+  document.getElementById('fontSelect')?.addEventListener('change', (e) => {
+    localStorage.setItem(FAMILY_KEY, e.target.value);
+    applyFont();
+    showToast(`Fuente: ${e.target.value}`, 'success');
+  });
+
+  // Colores personalizados
+  document.getElementById('colorPrimary')?.addEventListener('input', (e) => {
+    const c2 = document.getElementById('colorSecondary')?.value || '#d946a8';
+    const custom = { id: 'custom', name: 'Personalizada', c1: e.target.value, c2, light: c2, bg1: '#1a0533', bg2: e.target.value };
+    localStorage.setItem(PALETTE_KEY, JSON.stringify(custom));
+    applyColors();
+  });
+  document.getElementById('colorSecondary')?.addEventListener('input', (e) => {
+    const c1 = document.getElementById('colorPrimary')?.value || '#8b2fc9';
+    const custom = { id: 'custom', name: 'Personalizada', c1, c2: e.target.value, light: e.target.value, bg1: '#1a0533', bg2: c1 };
+    localStorage.setItem(PALETTE_KEY, JSON.stringify(custom));
+    applyColors();
+  });
+  document.getElementById('btnResetColors')?.addEventListener('click', () => {
+    localStorage.setItem(PALETTE_KEY, JSON.stringify(PALETTES[0]));
+    applyColors();
+    showToast('Colores restablecidos', 'success');
+  });
+
   document.getElementById('btnSoundToggle')?.addEventListener('click', () => { const c = isSoundEnabled(); localStorage.setItem(SOUND_KEY, c ? 'false' : 'true'); updateSoundButtonsUI(); });
   document.getElementById('btnVoiceToggle')?.addEventListener('click', () => { const c = isVoiceEnabled(); localStorage.setItem(VOICE_KEY, c ? 'false' : 'true'); updateSoundButtonsUI(); });
+  document.getElementById('voiceSelect')?.addEventListener('change', (e) => {
+    localStorage.setItem(VOICE_NAME_KEY, e.target.value);
+    showToast(e.target.value ? `Voz: ${e.target.value}` : 'Voz automática', 'success');
+    speakText('Su depósito ha llegado con éxito');
+  });
+  document.getElementById('btnTestVoice')?.addEventListener('click', () => speakText('Su depósito ha llegado con éxito'));
+
   document.getElementById('btnDiscreetToggle')?.addEventListener('click', () => { const c = localStorage.getItem(DISCREET_KEY) === 'true'; localStorage.setItem(DISCREET_KEY, c ? 'false' : 'true'); applyTheme(); updateSoundButtonsUI(); });
   document.getElementById('btnDiscreet')?.addEventListener('click', () => { const c = localStorage.getItem(DISCREET_KEY) === 'true'; localStorage.setItem(DISCREET_KEY, c ? 'false' : 'true'); applyTheme(); updateSoundButtonsUI(); showToast(c ? 'Modo discreto desactivado' : 'Modo discreto activado 👁️', 'info'); });
-  document.getElementById('btnLargeFont')?.addEventListener('click', () => { const c = localStorage.getItem(FONT_KEY) === 'true'; localStorage.setItem(FONT_KEY, c ? 'false' : 'true'); applyTheme(); updateSoundButtonsUI(); });
+  document.getElementById('btnLargeFont')?.addEventListener('click', () => { const c = localStorage.getItem(LARGE_KEY) === 'true'; localStorage.setItem(LARGE_KEY, c ? 'false' : 'true'); applyTheme(); updateSoundButtonsUI(); });
   document.getElementById('btnHighContrast')?.addEventListener('click', () => { const c = localStorage.getItem(CONTRAST_KEY) === 'true'; localStorage.setItem(CONTRAST_KEY, c ? 'false' : 'true'); applyTheme(); updateSoundButtonsUI(); });
 
-  // Tasas
   document.getElementById('btnSaveRates')?.addEventListener('click', () => {
-    const usd = Number(document.getElementById('rateUsd').value) || 0;
-    const eur = Number(document.getElementById('rateEur').value) || 0;
+    const usd = Number(document.getElementById('rateUsd').value) || 0, eur = Number(document.getElementById('rateEur').value) || 0;
     localStorage.setItem(RATES_KEY, JSON.stringify({ usd, eur }));
     render(); showToast('Tasas guardadas', 'success');
   });
 
-  // Auto-bloqueo
-  document.getElementById('autolockSelect')?.addEventListener('change', (e) => {
-    localStorage.setItem(AUTOLOCK_KEY, e.target.value);
-    setupAutoLock(); showToast('Auto-bloqueo actualizado', 'success');
+  document.getElementById('btnRecToggle')?.addEventListener('click', () => {
+    state.recurring.enabled = !state.recurring.enabled;
+    saveState(); updateSoundButtonsUI(); checkRecurringBanner();
+    showToast(state.recurring.enabled ? 'Ahorro programado activado' : 'Ahorro programado desactivado', 'success');
+  });
+  document.getElementById('btnSaveRecurring')?.addEventListener('click', () => {
+    const day = Number(document.getElementById('recDay').value);
+    const amount = Number(document.getElementById('recAmount').value);
+    const category = document.getElementById('recCategory').value || 'General';
+    if (!amount || amount <= 0) { showToast('Ingresa un monto válido', 'error'); return; }
+    state.recurring = { ...state.recurring, day, amount: Math.round(amount * 100) / 100, category };
+    saveState(); checkRecurringBanner(); showToast('Programación guardada', 'success');
   });
 
-  // PIN de pánico
+  document.getElementById('autolockSelect')?.addEventListener('change', (e) => { localStorage.setItem(AUTOLOCK_KEY, e.target.value); setupAutoLock(); showToast('Auto-bloqueo actualizado', 'success'); });
+
   document.getElementById('btnPanicPin')?.addEventListener('click', () => {
     const cur = localStorage.getItem(PANIC_PIN_KEY) || '';
-    const v = prompt('Ingresa un PIN de pánico (4 dígitos). Deja vacío para desactivar.', cur);
+    const v = prompt('PIN de pánico (4 dígitos). Vacío para desactivar.', cur);
     if (v === null) return;
     if (v === '') { localStorage.removeItem(PANIC_PIN_KEY); showToast('PIN de pánico desactivado', 'success'); return; }
     if (!/^\d{4}$/.test(v)) { showToast('Debe tener 4 dígitos', 'error'); return; }
     if (v === currentPin) { showToast('No puede ser igual al PIN normal', 'error'); return; }
-    localStorage.setItem(PANIC_PIN_KEY, v);
-    showToast('PIN de pánico guardado 🆘', 'success');
+    localStorage.setItem(PANIC_PIN_KEY, v); showToast('PIN de pánico guardado 🆘', 'success');
   });
 
-  // Cambiar PIN
+  document.getElementById('btnBiometricToggle')?.addEventListener('click', () => {
+    if (localStorage.getItem(BIO_KEY + '_' + activeProfileId)) disableBiometric();
+    else registerBiometric();
+  });
+
   document.getElementById('btnOpenPinFromSettings')?.addEventListener('click', () => { closeSettingsModal(); openPinModal(); });
   document.getElementById('btnCancelPinModal')?.addEventListener('click', () => withLoading(document.getElementById('btnCancelPinModal'), closePinModal));
   document.getElementById('btnConfirmPinModal')?.addEventListener('click', confirmPinChange);
   document.getElementById('pinModalOverlay')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closePinModal(); });
 
-  // Meta
   document.getElementById('btnEditGoal')?.addEventListener('click', openGoalModal);
   document.getElementById('btnCancelGoalModal')?.addEventListener('click', () => withLoading(document.getElementById('btnCancelGoalModal'), closeGoalModal));
   document.getElementById('btnConfirmGoalModal')?.addEventListener('click', confirmGoal);
   document.getElementById('goalModalOverlay')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeGoalModal(); });
 
-  // Papelera / eliminar
   document.getElementById('monthsGrid')?.addEventListener('click', (e) => {
     const b = e.target.closest('.del-btn'); if (!b) return;
     const idx = state.deposits.findIndex(d => d.id === b.dataset.id); if (idx === -1) return;
-    const [removed] = state.deposits.splice(idx, 1); state.trash.push(removed);
-    saveState(); render(); showToast('Movimiento movido a papelera', 'info');
+    const [removed] = state.deposits.splice(idx, 1);
+    state.trash.push(removed);
+    saveState(); render();
+    showToast('Movimiento movido a papelera', 'info', () => {
+      const ti = state.trash.findIndex(t => t.id === removed.id);
+      if (ti !== -1) state.trash.splice(ti, 1);
+      state.deposits.splice(idx, 0, removed);
+      saveState(); render(); showToast('Movimiento restaurado', 'success');
+    });
   });
   document.getElementById('trashList')?.addEventListener('click', (e) => {
     const b = e.target.closest('.restore-btn'); if (!b) return;
@@ -1446,44 +1684,38 @@ function initApp() {
     withLoading(document.getElementById('btnEmptyTrash'), () => { state.trash = []; saveState(); render(); showToast('Papelera vaciada', 'success'); });
   });
 
-  // Respaldo
   document.getElementById('btnExport')?.addEventListener('click', () => withLoading(document.getElementById('btnExport'), exportData));
   document.getElementById('btnImport')?.addEventListener('click', () => document.getElementById('fileInput').click());
   document.getElementById('fileInput')?.addEventListener('change', (e) => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ''; });
   document.getElementById('btnExportPDF')?.addEventListener('click', () => withLoading(document.getElementById('btnExportPDF'), exportPDF));
   document.getElementById('btnExportExcel')?.addEventListener('click', () => withLoading(document.getElementById('btnExportExcel'), exportExcel));
 
-  // Filtros
   document.getElementById('searchInput')?.addEventListener('input', (e) => { currentFilter.search = e.target.value; renderMonths(); });
   document.getElementById('typeFilter')?.addEventListener('change', (e) => { currentFilter.type = e.target.value; renderMonths(); });
+  document.getElementById('sortSelect')?.addEventListener('change', (e) => { currentFilter.sort = e.target.value; renderMonths(); });
+  document.getElementById('dateFrom')?.addEventListener('change', (e) => { currentFilter.dateFrom = e.target.value; renderMonths(); });
+  document.getElementById('dateTo')?.addEventListener('change', (e) => { currentFilter.dateTo = e.target.value; renderMonths(); });
   document.getElementById('yearFilter')?.addEventListener('change', (e) => { currentFilter.year = e.target.value; renderMonths(); renderChart(); });
 
-  // Comparar años
   document.getElementById('btnCompareYear')?.addEventListener('click', () => { compareYear = !compareYear; renderChart(); showToast(compareYear ? 'Comparando con año anterior' : 'Comparación desactivada', 'info'); });
-
-  // Simulador, quick deposit
   document.getElementById('btnSimulate')?.addEventListener('click', simulate);
   document.getElementById('btnQuickDeposit')?.addEventListener('click', quickDeposit);
 
-  // Sobres
   document.getElementById('btnNewSobre')?.addEventListener('click', openSobreModal);
   document.getElementById('btnCancelSobre')?.addEventListener('click', () => withLoading(document.getElementById('btnCancelSobre'), closeSobreModal));
   document.getElementById('btnSaveSobre')?.addEventListener('click', saveSobre);
   document.getElementById('sobreModalOverlay')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSobreModal(); });
 
-  // Deudas
   document.getElementById('btnNewDebt')?.addEventListener('click', openDebtModal);
   document.getElementById('btnCancelDebt')?.addEventListener('click', () => withLoading(document.getElementById('btnCancelDebt'), closeDebtModal));
   document.getElementById('btnSaveDebt')?.addEventListener('click', saveDebt);
   document.getElementById('debtModalOverlay')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeDebtModal(); });
 
-  // Wrapped
   document.getElementById('btnWrapped')?.addEventListener('click', openWrapped);
   document.getElementById('btnCloseWrapped')?.addEventListener('click', () => withLoading(document.getElementById('btnCloseWrapped'), closeWrapped));
   document.getElementById('btnDownloadWrapped')?.addEventListener('click', downloadWrapped);
   document.getElementById('wrappedModalOverlay')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeWrapped(); });
 
-  // Config general
   document.getElementById('btnNotify')?.addEventListener('click', setupNotifications);
   document.getElementById('btnCloudSync')?.addEventListener('click', openCloudModal);
   document.getElementById('btnCloseCloud')?.addEventListener('click', () => withLoading(document.getElementById('btnCloseCloud'), closeCloudModal));
@@ -1501,25 +1733,26 @@ function initApp() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closeModal(); closePinModal(); closeGoalModal();
-      closeProfilesModal(); closeCloudModal(); closeSettingsModal();
-      closeSobreModal(); closeDebtModal(); closeWrapped();
+      closeModal(); closePinModal(); closeGoalModal(); closeProfilesModal(); closeCloudModal();
+      closeSettingsModal(); closeSobreModal(); closeDebtModal(); closeWrapped();
     }
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (document.getElementById('app').style.display !== 'block') return;
+    if (e.key === '/') { e.preventDefault(); document.getElementById('searchInput')?.focus(); }
+    else if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey) openModal('deposit');
+    else if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !e.metaKey) openModal('withdraw');
   });
 
-  // Verificar racha en peligro al cargar
   setTimeout(() => {
     if (document.getElementById('app').style.display === 'block') {
-      const streak = getCurrentStreak();
-      const today = new Date().toISOString().slice(0, 10);
+      const streak = getCurrentStreak(), today = new Date().toISOString().slice(0, 10);
       const savedToday = state.deposits.some(d => d.date === today && d.type === 'deposit');
-      if (streak > 0 && !savedToday && new Date().getHours() >= 20) {
-        showToast(`🔥 ¡Racha de ${streak} días en peligro! Ahorra hoy.`, 'info');
-      }
+      if (streak > 0 && !savedToday && new Date().getHours() >= 20) showToast(`🔥 ¡Racha de ${streak} días en peligro!`, 'info');
     }
   }, 1500);
 
-  console.log('Gestor de Ahorro V6 inicializado');
+  console.log('Gestor de Ahorro V8 inicializado');
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp);

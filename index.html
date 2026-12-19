@@ -14,6 +14,7 @@
 </head>
 <body>
 
+<!-- ===== PANTALLA PIN ===== -->
 <div id="pinScreen">
   <div class="pin-box">
     <h2>🔒 Acceso Protegido</h2>
@@ -28,9 +29,13 @@
       <button class="pin-key del" data-action="del">⌫</button><button class="pin-key" data-num="0">0</button><button class="pin-key" data-action="clear">C</button>
     </div>
     <div class="pin-error" id="pinError"></div>
+    <button class="btn secondary" id="btnBiometric" style="display:none;margin-top:14px;width:100%;">
+      <span class="progress-bar"></span>👆 Desbloquear con huella / rostro
+    </button>
   </div>
 </div>
 
+<!-- ===== APP PRINCIPAL ===== -->
 <div id="app">
   <button class="eye-btn" id="btnDiscreet" title="Modo discreto">👁️</button>
 
@@ -51,14 +56,33 @@
     </div>
   </div>
 
+  <!-- Banner ahorro programado -->
+  <div class="recurring-banner" id="recurringBanner" style="display:none;">
+    <span id="recurringText">💰 Ahorro programado pendiente</span>
+    <div style="display:flex;gap:8px;">
+      <button class="btn tiny" id="btnRecApply"><span class="progress-bar"></span>Registrar</button>
+      <button class="btn tiny secondary" id="btnRecSkip"><span class="progress-bar"></span>Omitir hoy</button>
+    </div>
+  </div>
+
+  <!-- Metas -->
   <div class="goal-section">
     <div class="goal-header">
-      <div class="goal-title">🎯 Meta de Ahorro</div>
-      <button class="btn tiny secondary" id="btnEditGoal"><span class="progress-bar"></span>Editar meta</button>
+      <div class="goal-title">🎯 Metas de Ahorro</div>
+      <button class="btn tiny secondary" id="btnEditGoal"><span class="progress-bar"></span>Editar metas</button>
     </div>
-    <div class="goal-info" id="goalInfo">Sin meta definida</div>
-    <div class="goal-progress-bar"><div class="goal-progress-fill" id="goalProgressFill"></div></div>
-    <div class="goal-percent" id="goalPercent">0%</div>
+    <div class="goal-main">
+      <svg class="goal-svg" viewBox="0 0 80 80">
+        <circle class="goal-bg" cx="40" cy="40" r="32"/>
+        <circle class="goal-fg" id="goalRingFg" cx="40" cy="40" r="32"/>
+      </svg>
+      <div class="goal-main-info">
+        <div class="goal-name" id="goalName">Sin meta definida</div>
+        <div class="goal-info" id="goalInfo">¡Establece una meta para motivarte!</div>
+        <div class="goal-percent" id="goalPercent">0%</div>
+      </div>
+    </div>
+    <div class="goals-list" id="goalsList"></div>
   </div>
 
   <div class="stats-grid">
@@ -79,12 +103,10 @@
     <div class="achievements-grid" id="achievementsGrid"></div>
   </div>
 
-  <!-- Calendario heatmap -->
+  <!-- Heatmap -->
   <div class="heatmap-section">
     <h3>📅 Calendario de Ahorro (último año)</h3>
-    <div class="heatmap-wrapper">
-      <div class="heatmap" id="heatmap"></div>
-    </div>
+    <div class="heatmap-wrapper"><div class="heatmap" id="heatmap"></div></div>
     <div class="heatmap-legend">Menos <span class="hm-cell l0"></span><span class="hm-cell l1"></span><span class="hm-cell l2"></span><span class="hm-cell l3"></span><span class="hm-cell l4"></span> Más</div>
   </div>
 
@@ -98,7 +120,7 @@
     <div class="chart-container small"><canvas id="sobresChart"></canvas></div>
   </div>
 
-  <!-- Gráfico de evolución -->
+  <!-- Evolución -->
   <div class="chart-section">
     <div class="chart-header">
       <h3>📈 Evolución Mensual</h3>
@@ -129,8 +151,8 @@
     <h3>💰 Simulador de Intereses</h3>
     <p class="sim-desc">Calcula cuánto crecería tu dinero con interés compuesto</p>
     <div class="sim-grid">
-      <div class="form-group"><label>Monto inicial (CUP)</label><input type="number" id="simInitial" placeholder="1000" min="0" step="1"></div>
-      <div class="form-group"><label>Aporte mensual (CUP)</label><input type="number" id="simMonthly" placeholder="300" min="0" step="1"></div>
+      <div class="form-group"><label>Monto inicial (CUP)</label><input type="number" id="simInitial" placeholder="1000" min="0" step="0.01"></div>
+      <div class="form-group"><label>Aporte mensual (CUP)</label><input type="number" id="simMonthly" placeholder="300" min="0" step="0.01"></div>
       <div class="form-group"><label>Tasa de interés anual (%)</label><input type="number" id="simRate" placeholder="5" min="0" max="100" step="0.1"></div>
       <div class="form-group"><label>Plazo (años)</label><input type="number" id="simYears" placeholder="5" min="1" max="50" step="1"></div>
     </div>
@@ -145,6 +167,14 @@
       <select id="typeFilter" class="filter-select">
         <option value="all">Todos</option><option value="deposit">Solo depósitos</option><option value="withdraw">Solo extracciones</option>
       </select>
+      <select id="sortSelect" class="filter-select">
+        <option value="recent">Más recientes</option>
+        <option value="old">Más antiguos</option>
+        <option value="high">Mayor monto</option>
+        <option value="low">Menor monto</option>
+      </select>
+      <input type="date" id="dateFrom" class="filter-input" title="Desde">
+      <input type="date" id="dateTo" class="filter-input" title="Hasta">
     </div>
   </div>
 
@@ -175,18 +205,62 @@
   </div>
 </div>
 
-<!-- MODAL CONFIGURACIÓN -->
+<!-- ===== MODAL CONFIGURACIÓN (ENGRANAJE ⚙️) ===== -->
 <div class="modal-overlay" id="settingsModalOverlay">
   <div class="modal modal-settings">
     <h3>⚙️ Configuración y Ajustes</h3>
-    <p class="sub">Apariencia, sonidos, respaldo, nube, perfiles y seguridad</p>
+    <p class="sub">Apariencia, letra, colores, voz, respaldo, nube, perfiles y seguridad</p>
 
     <div class="settings-group">
-      <h4>🎨 Apariencia y Sonido</h4>
+      <h4>🎨 Apariencia, Letra y Colores</h4>
+
       <div class="config-item">
-        <div class="config-info"><div class="config-title">🌓 Tema Claro / Oscuro</div><div class="config-desc" id="themeStatusDesc">Tema actual: Oscuro</div></div>
-        <button class="btn tiny secondary" id="btnThemeToggleModal"><span class="progress-bar"></span>Cambiar tema</button>
+        <div class="config-info">
+          <div class="config-title">🌓 Tema visual</div>
+          <div class="config-desc" id="themeStatusDesc">Tema actual: Oscuro</div>
+        </div>
+        <select id="themeSelect" class="year-select" style="min-width:140px;">
+          <option value="dark">Oscuro 🌙</option>
+          <option value="light">Claro ☀️</option>
+          <option value="amoled">AMOLED Negro ⚫</option>
+          <option value="ocean">Océano 🌊</option>
+          <option value="emerald">Esmeralda 🌿</option>
+          <option value="sunset">Atardecer 🌅</option>
+        </select>
       </div>
+
+      <!-- Selector de tipo de letra -->
+      <div class="config-item">
+        <div class="config-info">
+          <div class="config-title">🔤 Tipo de letra</div>
+          <div class="config-desc">Elige la fuente que más te guste</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <select id="fontSelect" class="year-select" style="min-width:165px;"></select>
+          <span id="fontPreview" class="font-preview">Aa 123 $</span>
+        </div>
+      </div>
+
+      <!-- Paleta de colores -->
+      <div class="config-item" style="flex-direction:column;align-items:stretch;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div class="config-info">
+            <div class="config-title">🎨 Paleta de colores</div>
+            <div class="config-desc">Elige un estilo o personaliza los colores</div>
+          </div>
+          <button class="btn tiny secondary" id="btnResetColors"><span class="progress-bar"></span>Restablecer</button>
+        </div>
+        <div class="palette-swatches" id="paletteSwatches"></div>
+        <div style="display:flex;gap:12px;margin-top:10px;align-items:center;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+            Principal: <input type="color" id="colorPrimary" class="color-input" value="#8b2fc9">
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+            Secundario: <input type="color" id="colorSecondary" class="color-input" value="#d946a8">
+          </label>
+        </div>
+      </div>
+
       <div class="config-item">
         <div class="config-info"><div class="config-title">🔊 Sonidos de botones</div><div class="config-desc">Sonido suave al presionar botones</div></div>
         <button class="btn tiny secondary" id="btnSoundToggle"><span class="progress-bar"></span>Activado</button>
@@ -194,6 +268,13 @@
       <div class="config-item">
         <div class="config-info"><div class="config-title">🗣️ Voz en operaciones</div><div class="config-desc">Anuncia depósitos y extracciones</div></div>
         <button class="btn tiny secondary" id="btnVoiceToggle"><span class="progress-bar"></span>Activado</button>
+      </div>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">👩 Voz del sistema</div><div class="config-desc">Elige la voz femenina que prefieras</div></div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <select id="voiceSelect" class="year-select" style="min-width:150px;max-width:190px;"></select>
+          <button class="btn tiny secondary" id="btnTestVoice" title="Probar voz">▶️</button>
+        </div>
       </div>
       <div class="config-item">
         <div class="config-info"><div class="config-title">👁️ Modo discreto</div><div class="config-desc">Oculta los montos en pantalla</div></div>
@@ -229,13 +310,30 @@
     </div>
 
     <div class="settings-group">
-      <h4>🛠️ Configuración General</h4>
+      <h4>📅 Ahorro programado recurrente</h4>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">Activar recordatorio semanal</div><div class="config-desc">Te avisa y permite registrar el monto programado</div></div>
+        <button class="btn tiny secondary" id="btnRecToggle"><span class="progress-bar"></span>Desactivado</button>
+      </div>
+      <div class="form-group"><label>Día de la semana</label>
+        <select id="recDay">
+          <option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option>
+          <option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Monto a ahorrar (CUP)</label><input type="number" id="recAmount" placeholder="500" min="0.01" step="0.01"></div>
+      <div class="form-group"><label>Sobre / Categoría</label><select id="recCategory"></select></div>
+      <button class="btn tiny" id="btnSaveRecurring"><span class="progress-bar"></span>Guardar programación</button>
+    </div>
+
+    <div class="settings-group">
+      <h4>🛠️ Configuración General y Seguridad</h4>
       <div class="config-item">
         <div class="config-info"><div class="config-title">🔔 Recordatorio diario</div><div class="config-desc">Avisarte si no has ahorrado hoy</div></div>
         <button class="btn tiny secondary" id="btnNotify"><span class="progress-bar"></span>Activar</button>
       </div>
       <div class="config-item">
-        <div class="config-info"><div class="config-title">☁️ Sincronizar con la nube</div><div class="config-desc">Google Drive, Dropbox, OneDrive, WebDAV, GitHub o URL propia</div></div>
+        <div class="config-info"><div class="config-title">☁️ Sincronizar con la nube</div><div class="config-desc">Google Drive, Dropbox, OneDrive, WebDAV, GitHub o URL</div></div>
         <button class="btn tiny secondary" id="btnCloudSync"><span class="progress-bar"></span>Configurar</button>
       </div>
       <div class="config-item">
@@ -249,6 +347,10 @@
       <div class="config-item">
         <div class="config-info"><div class="config-title">🔑 Cambiar PIN</div><div class="config-desc">Modifica tu PIN de acceso</div></div>
         <button class="btn tiny secondary" id="btnOpenPinFromSettings"><span class="progress-bar"></span>Cambiar</button>
+      </div>
+      <div class="config-item">
+        <div class="config-info"><div class="config-title">👆 Huella / Rostro (Biometría)</div><div class="config-desc">Desbloqueo rápido con WebAuthn</div></div>
+        <button class="btn tiny secondary" id="btnBiometricToggle"><span class="progress-bar"></span>Activar</button>
       </div>
       <div class="config-item">
         <div class="config-info"><div class="config-title">🔒 Auto-bloqueo (min)</div><div class="config-desc">Bloquear tras inactividad (0 = desactivado)</div></div>
@@ -268,15 +370,15 @@
   </div>
 </div>
 
-<!-- MODAL DEPÓSITO/EXTRACCIÓN -->
+<!-- ===== MODAL DEPÓSITO / EXTRACCIÓN ===== -->
 <div class="modal-overlay" id="modalOverlay">
   <div class="modal">
     <h3 id="modalTitle">Nuevo Depósito</h3>
     <p class="sub" id="modalSub">Ingresa el monto y la fecha</p>
     <div class="form-group">
-      <label>Monto (mínimo 300 CUP)</label>
+      <label>Monto (cualquier cantidad mayor que 0 CUP)</label>
       <div style="display:flex;gap:8px;">
-        <input type="number" id="inputAmount" placeholder="300" min="300" step="1" style="flex:1;">
+        <input type="number" id="inputAmount" placeholder="Ej: 50" min="0.01" step="0.01" style="flex:1;">
         <button class="btn tiny secondary" id="btnVoiceInput" type="button" title="Dictar por voz">🎤</button>
       </div>
     </div>
@@ -295,7 +397,7 @@
   </div>
 </div>
 
-<!-- MODAL CAMBIAR PIN -->
+<!-- ===== MODAL CAMBIAR PIN ===== -->
 <div class="modal-overlay" id="pinModalOverlay">
   <div class="modal">
     <h3>🔑 Cambiar PIN</h3>
@@ -310,20 +412,22 @@
   </div>
 </div>
 
-<!-- MODAL META -->
+<!-- ===== MODAL METAS ===== -->
 <div class="modal-overlay" id="goalModalOverlay">
   <div class="modal">
-    <h3>🎯 Editar Meta de Ahorro</h3>
-    <p class="sub">Define cuánto quieres ahorrar</p>
-    <div class="form-group"><label>Monto de la meta (CUP)</label><input type="number" id="goalInput" placeholder="10000" min="1" step="1"></div>
+    <h3>🎯 Gestionar Metas de Ahorro</h3>
+    <p class="sub">Agrega varias metas. Toca una en la pantalla principal para hacerla la principal.</p>
+    <div id="goalModalList" class="goals-modal-list"></div>
+    <div class="form-group"><label>Nombre de nueva meta</label><input type="text" id="newGoalName" placeholder="Ej: Viaje, Emergencia, Casa"></div>
+    <div class="form-group"><label>Monto objetivo (CUP)</label><input type="number" id="goalInput" placeholder="10000" min="0.01" step="0.01"></div>
     <div class="modal-actions">
-      <button class="btn secondary" id="btnCancelGoalModal"><span class="progress-bar"></span>Cancelar</button>
-      <button class="btn" id="btnConfirmGoalModal"><span class="progress-bar"></span>Guardar</button>
+      <button class="btn secondary" id="btnCancelGoalModal"><span class="progress-bar"></span>Cerrar</button>
+      <button class="btn" id="btnConfirmGoalModal"><span class="progress-bar"></span>➕ Agregar meta</button>
     </div>
   </div>
 </div>
 
-<!-- MODAL PERFILES -->
+<!-- ===== MODAL PERFILES ===== -->
 <div class="modal-overlay" id="profilesModalOverlay">
   <div class="modal">
     <h3>👥 Perfiles</h3>
@@ -338,11 +442,11 @@
   </div>
 </div>
 
-<!-- MODAL CLOUD -->
+<!-- ===== MODAL CLOUD ===== -->
 <div class="modal-overlay" id="cloudModalOverlay">
   <div class="modal">
     <h3>☁️ Sincronización en la Nube</h3>
-    <p class="sub">Elige tu servicio de nube favorito para respaldar o descargar</p>
+    <p class="sub">Elige tu servicio de nube para respaldar o descargar</p>
     <div class="form-group">
       <label>Proveedor de nube</label>
       <select id="cloudProvider">
@@ -356,13 +460,12 @@
     </div>
     <div id="cloudFieldsGoogle" class="cloud-fields">
       <div class="form-group"><label>Client ID de Google</label><input type="text" id="googleClientId" placeholder="Tu Client ID de Google Cloud"></div>
-      <p class="config-desc">Obtén tu Client ID en console.cloud.google.com (Drive API).</p>
     </div>
     <div id="cloudFieldsDropbox" class="cloud-fields" style="display:none;">
       <div class="form-group"><label>Token de acceso de Dropbox</label><input type="text" id="dropboxToken" placeholder="sl.xxxxx..."></div>
     </div>
     <div id="cloudFieldsOneDrive" class="cloud-fields" style="display:none;">
-      <div class="form-group"><label>Client ID de Microsoft (OneDrive)</label><input type="text" id="onedriveClientId" placeholder="Tu Client ID de Azure App"></div>
+      <div class="form-group"><label>Client ID de Microsoft</label><input type="text" id="onedriveClientId" placeholder="Tu Client ID de Azure App"></div>
     </div>
     <div id="cloudFieldsWebdav" class="cloud-fields" style="display:none;">
       <div class="form-group"><label>URL WebDAV / Nextcloud</label><input type="text" id="webdavUrl" placeholder="https://tu-servidor.com/remote.php/dav/files/usuario/ahorro.json"></div>
@@ -371,7 +474,7 @@
     </div>
     <div id="cloudFieldsGist" class="cloud-fields" style="display:none;">
       <div class="form-group"><label>Token personal de GitHub (permiso gist)</label><input type="password" id="gistToken" placeholder="ghp_xxxxxxxxxxxx"></div>
-      <div class="form-group"><label>ID del Gist (opcional si es nuevo)</label><input type="text" id="gistId" placeholder="Dejar vacío para crear uno nuevo"></div>
+      <div class="form-group"><label>ID del Gist (opcional)</label><input type="text" id="gistId" placeholder="Vacío para crear uno nuevo"></div>
     </div>
     <div id="cloudFieldsCustom" class="cloud-fields" style="display:none;">
       <div class="form-group"><label>URL de tu servidor (GET/POST JSON)</label><input type="text" id="customUrl" placeholder="https://mi-servidor.com/api/ahorro"></div>
@@ -385,7 +488,7 @@
   </div>
 </div>
 
-<!-- MODAL NUEVO SOBRE -->
+<!-- ===== MODAL NUEVO SOBRE ===== -->
 <div class="modal-overlay" id="sobreModalOverlay">
   <div class="modal">
     <h3>🗂️ Nuevo Sobre</h3>
@@ -398,13 +501,13 @@
   </div>
 </div>
 
-<!-- MODAL NUEVA DEUDA -->
+<!-- ===== MODAL NUEVA DEUDA ===== -->
 <div class="modal-overlay" id="debtModalOverlay">
   <div class="modal">
     <h3>🧾 Nueva Deuda / Préstamo</h3>
     <p class="sub">Registra dinero que debes o te deben</p>
     <div class="form-group"><label>Nombre / Descripción</label><input type="text" id="debtName" placeholder="Ej: Préstamo a Juan"></div>
-    <div class="form-group"><label>Monto (CUP)</label><input type="number" id="debtAmount" placeholder="1000" min="1" step="1"></div>
+    <div class="form-group"><label>Monto (CUP)</label><input type="number" id="debtAmount" placeholder="1000" min="0.01" step="0.01"></div>
     <div class="form-group">
       <label>Tipo</label>
       <select id="debtType"><option value="debo">Yo debo (🔴)</option><option value="medeben">Me deben (🟢)</option></select>
@@ -416,7 +519,7 @@
   </div>
 </div>
 
-<!-- MODAL WRAPPED -->
+<!-- ===== MODAL WRAPPED ===== -->
 <div class="modal-overlay" id="wrappedModalOverlay">
   <div class="modal" style="max-width:420px;">
     <h3>🎁 Tu Wrapped Anual</h3>

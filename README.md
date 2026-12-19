@@ -10,50 +10,51 @@ Aplicación web gratuita para gestionar tus ahorros mes a mes en **CUP (peso cub
 
 ## ✨ Características
 
-- 🔐 **Acceso con PIN** de 4 dígitos (cambiable ilimitadas veces)
-- 💵 **Depósitos y extracciones** (mínimo 300 CUP, sin límite máximo)
-- ✅ **Palomita verde** para depósitos y ❌ **cruz roja** para extracciones
-- 📅 **Organización por meses y años** (Enero a Diciembre)
-- 📊 **Total semanal** automático
-- 🎯 **Meta de ahorro** con barra de progreso y porcentaje
-- 📈 **Gráficos de evolución mensual** y comparativa depósitos/extracciones
-- 💵 **Desglose exacto de billetes** (100 a 20,000 CUP)
-- ⚡ **Depósito rápido por billetes** (escribes cuántos billetes y calcula el total)
-- 🏆 **Estadísticas**: promedio mensual, mejor mes, racha y proyección anual
-- 🔍 **Buscador y filtros** por nota, tipo y año
-- 🗑️ **Papelera** con restauración de movimientos eliminados
-- 💾 **Respaldo de datos**: exportar/importar JSON y Excel/CSV
-- 📄 **Reporte PDF** imprimible
-- 🔐 **Cifrado AES-256** con tu PIN
-- 👥 **Múltiples perfiles** con PIN individual
-- 🔔 **Notificaciones** de recordatorio diario
-- 🌙 **Modo claro / oscuro**
-- 📱 **Instalable como app** (PWA) y **funciona sin internet**
-- 💜 **Diseño moderno** en morado y rosado con tipografía Poppins
+- 🔐 Acceso con PIN de 4 dígitos (cambiable ilimitadas veces)
+- 💵 Depósitos y extracciones de **cualquier cantidad** (sin mínimo)
+- ✅ Palomita verde para depósitos y ❌ cruz roja para extracciones
+- 📅 Organización por meses y años (Enero a Diciembre)
+- 📊 Total semanal automático
+- 🎯 **Múltiples metas** con anillo circular de progreso
+- 📈 Gráficos de evolución mensual y comparativa depósitos/extracciones
+- 💵 **Desglose exacto de billetes** y depósito rápido por billetes
+- 🏆 Estadísticas: promedio, mejor mes, racha y proyección
+- 🏅 **Logros/medallas** con confeti
+- 📅 **Calendario heatmap** tipo GitHub
+- 🗂️ **Sobres/categorías** con gráfico de dona
+- 🧾 **Deudas y préstamos** con abonos
+- 📅 **Ahorro programado semanal**
+- 🔍 Buscador, filtros por tipo/fecha y ordenamiento
+- 🗑️ Papelera con restauración + botón Deshacer
+- 💾 Respaldo JSON, PDF y Excel/CSV
+- 🔐 Cifrado AES-256 con tu PIN
+- 👥 Múltiples perfiles con PIN individual
+- ☁️ Sincronización multi-nube (Drive, Dropbox, OneDrive, WebDAV, GitHub Gist, URL)
+- 🔔 Notificaciones y aviso de racha en peligro
+- 🆘 PIN de pánico + auto-bloqueo + biometría (WebAuthn)
+- 🗣️ Voz femenina en español con selector de voz
+- 🎤 Dictado por voz para montos
+- 🎨 Temas: Oscuro, Claro, AMOLED, Océano, Esmeralda, Atardecer
+- 🔤 **Selector de 11 tipos de letra**
+- 🎨 **Selector de 8 paletas de colores + colores personalizados**
+- 🌙 Modo discreto, fuente grande, alto contraste
+- 📱 Instalable como app (PWA) y funciona sin internet
+- 🎁 Wrapped anual con imagen descargable
+- ⚡ Atajos de teclado (D depósito, E extracción, / buscar)
 
 ---
 
 ## 🚀 Cómo usar
 
-1. Abre el enlace de la demo en tu navegador:
-   [https://davisito286.github.io/gestor-ahorro/](https://davisito286.github.io/gestor-ahorro/)
+1. Abre el enlace de la demo
 2. Ingresa el PIN inicial: **`9811`**
-3. ¡Empieza a ahorrar! 💰
+3. ¡Empieza a ahorrar!
 
 ### 📱 Instalar como app
-
-- **En PC (Chrome/Edge):** ícono de instalar en la barra de direcciones → "Instalar aplicación"
-- **En Android:** menú → "Agregar a pantalla de inicio"
-- **En iPhone (Safari):** compartir → "Agregar a pantalla de inicio"
-
-> 💡 Una vez instalada, funciona **sin internet**. Todos los datos se guardan localmente en tu dispositivo.
+- **PC (Chrome/Edge):** ícono de instalar en la barra de direcciones
+- **Android:** menú → "Agregar a pantalla de inicio"
+- **iPhone (Safari):** compartir → "Agregar a pantalla de inicio"
 
 ---
 
-## 🛠️ Cómo ejecutar localmente
-
-Si quieres ejecutar el proyecto en tu computadora:
-
-```bash
-git clone https://github.com/davisito286/gestor-ahorro.git
-cd gestor-ahorro
+## 📁 Estructura del proyecto

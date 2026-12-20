@@ -1984,3 +1984,41 @@ function initApp() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp);
 else initApp();
+
+/* ===== FUNCIONES FALTANTES V9 ===== */
+function openSettingsModal() {
+  updateSoundButtonsUI();
+  updateThemeUI();
+  const encBtn = document.getElementById('btnEncrypt');
+  if (encBtn) encBtn.textContent = isEncrypted() ? 'Desactivar' : 'Activar';
+  const sel = document.getElementById('autolockSelect');
+  if (sel) sel.value = localStorage.getItem(AUTOLOCK_KEY) || '0';
+  const ts = document.getElementById('themeSelect');
+  if (ts) ts.value = localStorage.getItem(THEME_KEY) || 'dark';
+  let rates = {};
+  try { rates = JSON.parse(localStorage.getItem(RATES_KEY) || '{}'); } catch {}
+  const ru = document.getElementById('rateUsd'); if (ru) ru.value = rates.usd || '';
+  const re = document.getElementById('rateEur'); if (re) re.value = rates.eur || '';
+  const rd = document.getElementById('recDay'); if (rd) rd.value = String(state.recurring?.day ?? 5);
+  const ra = document.getElementById('recAmount'); if (ra) ra.value = state.recurring?.amount || '';
+  const rc = document.getElementById('recCategory');
+  if (rc) {
+    rc.innerHTML = '';
+    getCategoryNames().forEach(c => {
+      const o = document.createElement('option');
+      o.value = c; o.textContent = c;
+      rc.appendChild(o);
+    });
+    rc.value = state.recurring?.category || 'General';
+  }
+  populateVoiceSelect();
+  populateFontsAndColors();
+  updateAccountUI();
+  updateBiometricUI();
+  document.getElementById('settingsModalOverlay')?.classList.add('active');
+}
+
+function closeSettingsModal() {
+  document.getElementById('settingsModalOverlay')?.classList.remove('active');
+}
+

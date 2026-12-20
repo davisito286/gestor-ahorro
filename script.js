@@ -2005,7 +2005,7 @@ if (typeof window.openSettingsModal !== 'function') {
 // 2. Forzar la desaparición de la pantalla de carga (Splash / Loader)
 function ocultarPantallaDeCarga() {
     const selectoresPosibles = [
-        '#splash-screen', '#loading-screen', '#loader', '#preloader', 
+        '#loadingScreen', '#splash-screen', '#loading-screen', '#loader', '#preloader',
         '.splash-screen', '.loading-screen', '.loader', '.preloader', '.pantalla-carga'
     ];
     

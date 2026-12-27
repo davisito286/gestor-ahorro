@@ -1,14 +1,14 @@
 {
   "name": "Gestor de Ahorro",
   "short_name": "Ahorro",
-  "description": "Gestor de ahorro en CUP/USD con metas, licencia Premium, modo offline y panel de administrador.",
+  "description": "Gestor de ahorro en CUP/USD con metas, licencia Premium, voz femenina, temas, fuentes, paletas, logros, retos, automatización y modo offline",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "background_color": "#2d0a4e",
   "theme_color": "#5b1a8a",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "lang": "es",
   "dir": "ltr",
   "categories": ["finance", "productivity", "utilities"],
@@ -39,27 +39,14 @@
       "short_name": "Depósito",
       "description": "Registrar un depósito rápido",
       "url": "./index.html?action=deposit",
-      "icons": [
-        { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }
-      ]
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Nueva extracción",
       "short_name": "Extracción",
       "description": "Registrar una extracción rápida",
       "url": "./index.html?action=withdraw",
-      "icons": [
-        { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }
-      ]
-    },
-    {
-      "name": "Novedades",
-      "short_name": "Novedades",
-      "description": "Ver anuncios y próximas versiones",
-      "url": "./index.html?action=novedades",
-      "icons": [
-        { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }
-      ]
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

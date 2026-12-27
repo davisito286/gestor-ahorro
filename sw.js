@@ -1,8 +1,4 @@
-/* ============================================================
-   GESTOR DE AHORRO V10 - SERVICE WORKER
-   ============================================================ */
-const CACHE_NAME = 'gestor-ahorro-v10-1';
-
+const CACHE_NAME = 'gestor-ahorro-v10';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,18 +7,13 @@ const CORE_ASSETS = [
   './manifest.json',
   './icon.svg',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './libs/chart.umd.min.js',
+  './libs/crypto-js.min.js'
 ];
-
 const CDN_ASSETS = [
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js'
+  'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap'
 ];
-
-/* Si tienes las librerías locales en ./libs/, agrega aquí:
-   './libs/chart.umd.min.js',
-   './libs/crypto-js.min.js'
-*/
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,9 +21,7 @@ self.addEventListener('install', (event) => {
       await cache.addAll(CORE_ASSETS).catch(() => {});
       await Promise.all(
         CDN_ASSETS.map(url =>
-          fetch(url)
-            .then(res => { if (res && res.ok) return cache.put(url, res); })
-            .catch(() => null)
+          fetch(url).then(res => { if (res && res.ok) return cache.put(url, res); }).catch(() => null)
         )
       );
     })
@@ -51,7 +40,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // Navegación: red primero, fallback a index.html en caché
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
@@ -65,7 +53,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Recursos: caché primero, luego red y guardar en caché
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;

@@ -997,3 +997,429 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'Backspace') { e.preventDefault(); handlePinKey('del'); }
   else if (k === 'Delete' || k === 'Escape' || k.toLowerCase() === 'c') { e.preventDefault(); handlePinKey('clear'); }
 });
+
+/* ===== LISTENERS FALTANTES DE AJUSTES (V10) ===== */
+(function conectarAjustesFaltantes() {
+  const bind = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', fn);
+  };
+
+  // 📶 Sync solo WiFi
+  bind('btnWifiOnlyToggle', () => {
+    const on = localStorage.getItem(WIFI_ONLY_KEY) === 'true';
+    localStorage.setItem(WIFI_ONLY_KEY, on ? 'false' : 'true');
+    document.getElementById('btnWifiOnlyToggle').textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Sync solo WiFi desactivado' : 'Sync solo WiFi activado', 'success');
+  });
+
+  // ⚖️ Reglas de licencia
+  bind('btnLicenseRules', () => {
+    let r = { devicesLimit: 2, autoExpire: true };
+    try { r = JSON.parse(localStorage.getItem(LICENSE_RULES_KEY) || 'null') || r; } catch {}
+    const v = prompt('Máximo de dispositivos por licencia (0 = sin límite):', r.devicesLimit);
+    if (v === null) return;
+    r.devicesLimit = Number(v) || 0;
+    localStorage.setItem(LICENSE_RULES_KEY, JSON.stringify(r));
+    showToast('Reglas de licencia guardadas', 'success');
+  });
+
+  // ☁️ Configuración remota (Gist)
+  bind('btnRemoteConfig', () => {
+    const cur = localStorage.getItem('ahorro_remote_config_url') || '';
+    const url = prompt('URL del Gist / JSON de configuración remota (vacío para quitar):', cur);
+    if (url === null) return;
+    if (url === '') { localStorage.removeItem('ahorro_remote_config_url'); showToast('Config remota quitada', 'success'); return; }
+    localStorage.setItem('ahorro_remote_config_url', url);
+    showToast('Config remota guardada', 'success');
+  });
+
+  // 🛠️ Modo mantenimiento
+  bind('btnMaintenanceMode', () => {
+    const on = localStorage.getItem('ahorro_maintenance') === 'true';
+    localStorage.setItem('ahorro_maintenance', on ? 'false' : 'true');
+    document.getElementById('btnMaintenanceMode').textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Mantenimiento desactivado' : 'Mantenimiento activado (solo Admin)', on ? 'success' : 'info');
+  });
+
+  // 📅 Auto-novedades cada 6 meses
+  bind('btnAutoNovedades', () => {
+    const cur = localStorage.getItem(NOVEDADES_AUTO_KEY) || '2027-01-01';
+    const v = prompt('Fecha base para auto-publicación (YYYY-MM-DD):', cur);
+    if (!v) return;
+    localStorage.setItem(NOVEDADES_AUTO_KEY, v);
+    showToast(`Auto-publicación configurada desde ${v}`, 'success');
+  });
+
+  // ✏️ Gestionar publicaciones de Novedades
+  bind('btnManageNovedades', () => {
+    const title = prompt('Título de la novedad:');
+    if (!title) return;
+    const body = prompt('Descripción:') || '';
+    const tab = prompt('Pestaña (proximamente / mantenimiento / changelog / anuncios):', 'proximamente') || 'proximamente';
+    const emoji = prompt('Emoji:', '📢') || '📢';
+    const list = JSON.parse(localStorage.getItem(NOVEDADES_KEY) || '[]');
+    list.unshift({ id: 'n_' + Date.now(), title, body, tab, emoji, date: new Date().toLocaleDateString('es-ES') });
+    localStorage.setItem(NOVEDADES_KEY, JSON.stringify(list));
+    showToast('Novedad publicada ✅', 'success');
+  });
+
+  // 🚨 Configurar contactos de emergencia
+  bind('btnEmergencyContactsConfig', () => {
+    const cur = localStorage.getItem('ahorro_emergency_contacts') || '';
+    const v = prompt('Contactos de emergencia (separados por coma):\nEj: Mamá +53551234567, Papá +53559876543', cur);
+    if (v === null) return;
+    localStorage.setItem('ahorro_emergency_contacts', v);
+    const box = document.getElementById('emergencyContacts');
+    if (box) box.style.display = v ? 'block' : 'none';
+    showToast('Contactos guardados', 'success');
+  });
+  bind('btnEmergencyContacts', () => {
+    const c = localStorage.getItem('ahorro_emergency_contacts') || 'Sin contactos configurados';
+    alert('🚨 Contactos de emergencia:\n\n' + c);
+  });
+  if (localStorage.getItem('ahorro_emergency_contacts')) {
+    const box = document.getElementById('emergencyContacts');
+    if (box) box.style.display = 'block';
+  }
+
+  // 💳 Editar datos de cobro
+  bind('btnEditPaymentData', () => {
+    const cur = JSON.parse(localStorage.getItem(LICENSE_PAY_KEY) || 'null') || { phone: '+53 54500069', card: '9224959876682848', holder: 'David Marrero', price: '200' };
+    const phone = prompt('Teléfono / Transfermóvil:', cur.phone) || cur.phone;
+    const card = prompt('Tarjeta:', cur.card) || cur.card;
+    const holder = prompt('Titular:', cur.holder) || cur.holder;
+    const price = prompt('Precio (CUP):', cur.price) || cur.price;
+    localStorage.setItem(LICENSE_PAY_KEY, JSON.stringify({ phone, card, holder, price }));
+    if (typeof renderPaymentData === 'function') renderPaymentData();
+    showToast('Datos de cobro actualizados', 'success');
+  });
+
+  // 🔑 Cambiar contraseña
+  bind('btnChangePassword', () => {
+    if (typeof openAccountModal === 'function') openAccountModal();
+  });
+
+  // 👥 Cambiar de perfil
+  bind('btnSwitchProfile', () => {
+    if (typeof openProfilesModal === 'function') openProfilesModal();
+  });
+
+  // 🌓 Tema automático
+  bind('btnAutoThemeToggle', () => {
+    const on = localStorage.getItem('ahorro_auto_theme') === 'true';
+    localStorage.setItem('ahorro_auto_theme', on ? 'false' : 'true');
+    document.getElementById('btnAutoThemeToggle').textContent = on ? 'Desactivado' : 'Activado';
+    if (!on) aplicarTemaAuto();
+    showToast(on ? 'Tema automático desactivado' : 'Tema automático activado', 'success');
+  });
+
+  // 🏠 Modo Familia
+  bind('btnFamilyMode', () => {
+    const on = localStorage.getItem('ahorro_family_mode') === 'true';
+    localStorage.setItem('ahorro_family_mode', on ? 'false' : 'true');
+    document.getElementById('btnFamilyMode').textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Modo familia desactivado' : 'Modo familia activado', 'success');
+  });
+
+  // 🔒 Cifrado doble
+  bind('btnDoubleEncrypt', () => {
+    const on = localStorage.getItem('ahorro_double_encrypt') === 'true';
+    localStorage.setItem('ahorro_double_encrypt', on ? 'false' : 'true');
+    document.getElementById('btnDoubleEncrypt').textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Cifrado doble desactivado' : 'Cifrado doble activado', 'success');
+  });
+
+  // 📅 Exportar rango
+  bind('btnExportRange', () => {
+    const from = prompt('Desde (YYYY-MM-DD):', '2026-01-01'); if (!from) return;
+    const to = prompt('Hasta (YYYY-MM-DD):', new Date().toISOString().slice(0, 10)); if (!to) return;
+    const filtrados = state.deposits.filter(d => d.date >= from && d.date <= to);
+    const data = { exportDate: new Date().toISOString(), range: { from, to }, deposits: filtrados };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `ahorro-${from}_${to}.json`; a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exportados ${filtrados.length} movimientos`, 'success');
+  });
+
+  // 📥 Importar CSV
+  bind('btnImportCSV', () => document.getElementById('fileInputCSV')?.click());
+  document.getElementById('fileInputCSV')?.addEventListener('change', (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const lines = ev.target.result.split('\n').filter(l => l.trim());
+      let added = 0;
+      lines.slice(1).forEach(line => {
+        const parts = line.split(',');
+        if (parts.length < 3) return;
+        const date = parts[0].trim();
+        const type = parts[1].toLowerCase().includes('extr') ? 'withdraw' : 'deposit';
+        const amount = Math.abs(Number(parts[2].replace(/[^0-9.-]/g, '')));
+        if (!date || !amount) return;
+        state.deposits.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), type, amount, date, note: parts[4] || 'Importado CSV', category: parts[3] || 'General' });
+        added++;
+      });
+      saveState(); render();
+      showToast(`${added} movimientos importados`, 'success');
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  // 🎭 Pantalla señuelo
+  bind('btnPanicScreen', () => {
+    const on = localStorage.getItem('ahorro_panic_screen') === 'true';
+    localStorage.setItem('ahorro_panic_screen', on ? 'false' : 'true');
+    document.getElementById('btnPanicScreen').textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Pantalla señuelo desactivada' : 'Pantalla señuelo activada', 'success');
+  });
+
+  // 🌓 Tema automático por horario
+  function aplicarTemaAuto() {
+    const h = new Date().getHours();
+    const light = h >= 7 && h < 19;
+    localStorage.setItem(THEME_KEY, light ? 'light' : 'dark');
+    if (typeof applyTheme === 'function') applyTheme();
+  }
+  setInterval(() => {
+    if (localStorage.getItem('ahorro_auto_theme') === 'true') aplicarTemaAuto();
+  }, 60000);
+})();
+
+document.getElementById('btnManageQR')?.addEventListener('click', () => {
+  document.getElementById('qrModalOverlay')?.classList.add('active');
+});
+document.getElementById('btnCloseQR')?.addEventListener('click', () => {
+  document.getElementById('qrModalOverlay')?.classList.remove('active');
+});
+document.getElementById('btnUploadQR')?.addEventListener('click', () => {
+  document.getElementById('qrFileInput')?.click();
+});
+/* ===== BILLETES VISUALES (V10) — pegar al final ===== */
+var BILL_STYLES_CUP = {
+  20000: { bg: 'linear-gradient(135deg,#1b5e20,#43a047)', text: '#e8f5e9' },
+  10000: { bg: 'linear-gradient(135deg,#0d47a1,#1976d2)', text: '#e3f2fd' },
+  5000:  { bg: 'linear-gradient(135deg,#4a148c,#7b1fa2)', text: '#f3e5f5' },
+  2000:  { bg: 'linear-gradient(135deg,#b71c1c,#e53935)', text: '#ffebee' },
+  1000:  { bg: 'linear-gradient(135deg,#01579b,#0288d1)', text: '#e1f5fe' },
+  500:   { bg: 'linear-gradient(135deg,#33691e,#689f38)', text: '#f1f8e9' },
+  200:   { bg: 'linear-gradient(135deg,#e65100,#fb8c00)', text: '#fff3e0' },
+  100:   { bg: 'linear-gradient(135deg,#4e342e,#795548)', text: '#efebe9' }
+};
+var BILL_STYLES_USD = {
+  100: { bg: 'linear-gradient(135deg,#1b5e20,#2e7d32)', text: '#e8f5e9' },
+  50:  { bg: 'linear-gradient(135deg,#1a237e,#283593)', text: '#e8eaf6' },
+  20:  { bg: 'linear-gradient(135deg,#004d40,#00695c)', text: '#e0f2f1' },
+  10:  { bg: 'linear-gradient(135deg,#e65100,#ef6c00)', text: '#fff3e0' },
+  5:   { bg: 'linear-gradient(135deg,#33691e,#558b2f)', text: '#f1f8e9' },
+  1:   { bg: 'linear-gradient(135deg,#4a148c,#6a1b9a)', text: '#f3e5f5' }
+};
+
+function getBillStyle(denom, currency) {
+  var map = currency === 'USD' ? BILL_STYLES_USD : BILL_STYLES_CUP;
+  return (map && map[denom]) || { bg: 'linear-gradient(135deg,#444,#888)', text: '#fff' };
+}
+
+function createBillVisual(denom, currency) {
+  var s = getBillStyle(denom, currency);
+  var div = document.createElement('div');
+  div.className = 'bill-visual';
+  div.style.background = s.bg;
+  div.style.color = s.text;
+  div.innerHTML =
+    '<span class="bill-corner">$</span>' +
+    '<span class="bill-num">' + denom.toLocaleString('es-CU') + '</span>' +
+    '<span class="bill-corner">$</span>';
+  return div;
+}
+
+function renderCurrentBills() {
+  var grid = document.getElementById('currentBillsGrid'); if (!grid) return;
+  grid.innerHTML = '';
+  var bills = computeBills(getBalance());
+  var denoms = [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+  denoms.forEach(function (d) {
+    var count = bills[d] || 0;
+    var item = document.createElement('div');
+    item.className = 'bill-item' + (count > 0 ? ' active' : '');
+    item.appendChild(createBillVisual(d, 'CUP'));
+    var info = document.createElement('div');
+    info.className = 'bill-info';
+    info.innerHTML = '<span class="denom">$' + d.toLocaleString('es-CU') + '</span><span class="count">×' + count + '</span>';
+    item.appendChild(info);
+    grid.appendChild(item);
+  });
+  [50, 20, 10, 5, 1].forEach(function (d) {
+    var count = bills[d] || 0;
+    if (count > 0) {
+      var item = document.createElement('div');
+      item.className = 'bill-item active';
+      item.innerHTML = '<span class="denom">$' + d + '</span><span class="count">×' + count + '</span>';
+      grid.appendChild(item);
+    }
+  });
+}
+
+function renderEditableBills() {
+  var grid = document.getElementById('billsGrid'); if (!grid) return;
+  grid.innerHTML = '';
+  var denoms = selectedCurrency === 'USD' ? [100, 50, 20, 10, 5, 1] : [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+  denoms.forEach(function (d) {
+    var item = document.createElement('div');
+    item.className = 'bill-item editable';
+    item.appendChild(createBillVisual(d, selectedCurrency));
+    var wrap = document.createElement('div');
+    wrap.className = 'bill-info';
+    wrap.innerHTML = '<span class="denom">$' + d.toLocaleString('es-CU') + '</span>';
+    var input = document.createElement('input');
+    input.type = 'number';
+    input.className = 'bill-input';
+    input.dataset.denom = d;
+    input.value = '0';
+    input.min = '0';
+    input.step = '1';
+    input.placeholder = '0';
+    wrap.appendChild(input);
+    item.appendChild(wrap);
+    grid.appendChild(item);
+  });
+  updateBillTotal();
+  grid.querySelectorAll('.bill-input').forEach(function (i) { i.addEventListener('input', updateBillTotal); });
+}
+
+/* Redibujar si la app ya estaba abierta */
+setTimeout(function () {
+  try {
+    if (typeof render === 'function') render();
+  } catch (e) {}
+}, 800);
+
+/* ===== BILLETES ILUSTRADOS SVG (reemplaza los recuadros simples) ===== */
+function getBillSVG(denom, currency) {
+  var colors = currency === 'USD'
+    ? {
+        100: ['#1b5e20', '#43a047', '#c8e6c9'],
+        50:  ['#1a237e', '#3949ab', '#c5cae9'],
+        20:  ['#004d40', '#00897b', '#b2dfdb'],
+        10:  ['#e65100', '#fb8c00', '#ffe0b2'],
+        5:   ['#33691e', '#7cb342', '#dcedc8'],
+        1:   ['#4a148c', '#7b1fa2', '#e1bee7']
+      }
+    : {
+        20000: ['#1b5e20', '#388e3c', '#c8e6c9'],
+        10000: ['#0d47a1', '#1e88e5', '#bbdefb'],
+        5000:  ['#4a148c', '#8e24aa', '#e1bee7'],
+        2000:  ['#b71c1c', '#e53935', '#ffcdd2'],
+        1000:  ['#01579b', '#039be5', '#b3e5fc'],
+        500:   ['#33691e', '#689f38', '#dcedc8'],
+        200:   ['#e65100', '#f57c00', '#ffe0b2'],
+        100:   ['#4e342e', '#6d4c41', '#d7ccc8']
+      };
+  var c = colors[denom] || ['#37474f', '#607d8b', '#cfd8dc'];
+  var dark = c[0], mid = c[1], light = c[2];
+  var label = currency === 'USD' ? 'USA' : 'CUBA';
+  var sym = '$';
+  var num = denom.toLocaleString('es-CU');
+  var serial = currency === 'USD'
+    ? 'F' + String(denom).padStart(2, '0') + ' 8849201 A'
+    : 'CUP ' + String(denom).padStart(5, '0') + ' 2026';
+
+  return (
+    '<svg viewBox="0 0 216 108" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs>' +
+        '<linearGradient id="bg' + currency + denom + '" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="' + mid + '"/>' +
+          '<stop offset="100%" stop-color="' + dark + '"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<rect x="2" y="2" width="212" height="104" rx="10" fill="url(#bg' + currency + denom + ')" stroke="' + light + '" stroke-width="3"/>' +
+      '<rect x="10" y="10" width="196" height="88" rx="6" fill="none" stroke="' + light + '" stroke-width="1.5" opacity="0.7"/>' +
+      /* patrón decorativo */
+      '<circle cx="108" cy="54" r="34" fill="' + light + '" opacity="0.18"/>' +
+      '<circle cx="108" cy="54" r="26" fill="none" stroke="' + light + '" stroke-width="1.5" opacity="0.7"/>' +
+      /* silueta/escudo central */
+      '<ellipse cx="108" cy="54" rx="14" ry="19" fill="' + dark + '" opacity="0.65"/>' +
+      '<circle cx="108" cy="45" r="6.5" fill="' + light + '" opacity="0.85"/>' +
+      '<path d="M97 66 Q108 58 119 66 Z" fill="' + light + '" opacity="0.85"/>' +
+      /* esquinas con número */
+      '<text x="18" y="28" font-size="14" font-weight="800" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+      '<text x="198" y="28" font-size="14" font-weight="800" text-anchor="end" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+      '<text x="18" y="88" font-size="14" font-weight="800" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+      '<text x="198" y="88" font-size="14" font-weight="800" text-anchor="end" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+      /* país y serie */
+      '<text x="108" y="22" font-size="7.5" text-anchor="middle" letter-spacing="1.2" fill="' + light + '" font-family="Outfit,Arial" opacity="0.9">' + (currency === 'USD' ? 'UNITED STATES' : 'REPÚBLICA DE CUBA') + '</text>' +
+      '<text x="108" y="96" font-size="7" text-anchor="middle" fill="' + light + '" font-family="Outfit,Arial" opacity="0.75">' + serial + '</text>' +
+      /* banda central con denominación */
+      '<rect x="68" y="42" width="80" height="24" rx="5" fill="' + dark + '" opacity="0.78"/>' +
+      '<text x="108" y="59" font-size="15" font-weight="800" text-anchor="middle" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + ' ' + label + '</text>' +
+    '</svg>'
+  );
+}
+
+function createBillVisual(denom, currency) {
+  var div = document.createElement('div');
+  div.className = 'bill-visual';
+  div.innerHTML = getBillSVG(denom, currency);
+  return div;
+}
+
+function renderCurrentBills() {
+  var grid = document.getElementById('currentBillsGrid'); if (!grid) return;
+  grid.innerHTML = '';
+  var bills = computeBills(getBalance());
+  var denoms = [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+  denoms.forEach(function (d) {
+    var count = bills[d] || 0;
+    var item = document.createElement('div');
+    item.className = 'bill-item' + (count > 0 ? ' active' : '');
+    item.appendChild(createBillVisual(d, 'CUP'));
+    var info = document.createElement('div');
+    info.className = 'bill-info';
+    info.innerHTML = '<span class="denom">$' + d.toLocaleString('es-CU') + '</span><span class="count">×' + count + '</span>';
+    item.appendChild(info);
+    grid.appendChild(item);
+  });
+  [50, 20, 10, 5, 1].forEach(function (d) {
+    var count = bills[d] || 0;
+    if (count > 0) {
+      var item = document.createElement('div');
+      item.className = 'bill-item active';
+      item.innerHTML = '<span class="denom">$' + d + '</span><span class="count">×' + count + '</span>';
+      grid.appendChild(item);
+    }
+  });
+}
+
+function renderEditableBills() {
+  var grid = document.getElementById('billsGrid'); if (!grid) return;
+  grid.innerHTML = '';
+  var denoms = selectedCurrency === 'USD' ? [100, 50, 20, 10, 5, 1] : [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+  denoms.forEach(function (d) {
+    var item = document.createElement('div');
+    item.className = 'bill-item editable';
+    item.appendChild(createBillVisual(d, selectedCurrency));
+    var wrap = document.createElement('div');
+    wrap.className = 'bill-info';
+    wrap.innerHTML = '<span class="denom">$' + d.toLocaleString('es-CU') + '</span>';
+    var input = document.createElement('input');
+    input.type = 'number';
+    input.className = 'bill-input';
+    input.dataset.denom = d;
+    input.value = '0';
+    input.min = '0';
+    input.step = '1';
+    input.placeholder = '0';
+    wrap.appendChild(input);
+    item.appendChild(wrap);
+    grid.appendChild(item);
+  });
+  updateBillTotal();
+  grid.querySelectorAll('.bill-input').forEach(function (i) { i.addEventListener('input', updateBillTotal); });
+}
+
+/* Redibujar al abrir si ya está la app cargada */
+setTimeout(function () {
+  try { if (typeof render === 'function') render(); } catch (e) {}
+}, 900);

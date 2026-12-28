@@ -691,3 +691,64 @@ body.simplified .chart-section, body.simplified .heatmap-section, body.simplifie
 @media (max-height: 500px) and (orientation: landscape) {
   .scene, #loginScreen, #pinScreen { align-items: flex-start; padding-top: 14px; }
 }
+/* ===== BILLETES VISUALES (V10) ===== */
+.bill-item { padding: 10px; gap: 10px; justify-content: flex-start; }
+.bill-visual {
+  position: relative;
+  width: 74px; height: 42px;
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800;
+  border: 1px solid rgba(255,255,255,0.35);
+  box-shadow: 0 3px 8px rgba(0,0,0,0.35), inset 0 0 0 2px rgba(255,255,255,0.18);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.bill-visual::before {
+  content: '';
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 15% 50%, rgba(255,255,255,0.25) 0, transparent 40%),
+    radial-gradient(circle at 85% 50%, rgba(255,255,255,0.25) 0, transparent 40%);
+  pointer-events: none;
+}
+.bill-visual .bill-num { font-size: 14px; letter-spacing: 0.3px; z-index: 1; text-shadow: 0 1px 2px rgba(0,0,0,0.4); }
+.bill-visual .bill-corner { position: absolute; font-size: 10px; opacity: 0.8; z-index: 1; }
+.bill-visual .bill-corner:first-child { top: 3px; left: 5px; }
+.bill-visual .bill-corner:last-child { bottom: 3px; right: 5px; }
+
+.bill-item .bill-info { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.bill-item.editable .bill-input { width: 70px; margin-top: 2px; }
+body.light-theme .bill-visual { border-color: rgba(0,0,0,0.25); }
+
+/* ===== BILLETES ILUSTRADOS SVG (V10) ===== */
+.bill-item {
+  padding: 10px;
+  gap: 10px;
+  justify-content: flex-start;
+  align-items: center;
+}
+.bill-visual {
+  width: 108px;
+  height: 54px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bill-visual svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45));
+}
+.bill-item .bill-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+.bill-item.editable .bill-input {
+  width: 72px;
+  margin-top: 2px;
+}

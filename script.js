@@ -1423,3 +1423,446 @@ function renderEditableBills() {
 setTimeout(function () {
   try { if (typeof render === 'function') render(); } catch (e) {}
 }, 900);
+/* ============================================================
+   FIX TODO-EN-UNO V10
+   Corrige funciones faltantes, listeners caídos, billetes SVG,
+   teclado PIN, notificaciones y QR.
+   ============================================================ */
+(function FIX_V10() {
+  'use strict';
+
+  /* ===== 1. FUNCIONES QUE PUEDEN FALTAR ===== */
+  if (typeof window.checkRecurringBanner === 'undefined') {
+    window.checkRecurringBanner = function () {
+      const banner = document.getElementById('recurringBanner');
+      const text = document.getElementById('recurringText');
+      if (!banner || !state.recurring) return;
+      const today = new Date();
+      const todayISO = today.toISOString().slice(0, 10);
+      const r = state.recurring;
+      if (!r.enabled || !(r.amount > 0)) { banner.style.display = 'none'; return; }
+      if (today.getDay() !== Number(r.day) || r.lastRun === todayISO) { banner.style.display = 'none'; return; }
+      banner.style.display = 'flex';
+      if (text) text.textContent = `💰 Ahorro programado pendiente: ${formatMoney(r.amount)} (${r.category || 'General'})`;
+    };
+  }
+
+  if (typeof window.applyRecurring === 'undefined') {
+    window.applyRecurring = function () {
+      const r = state.recurring;
+      if (!r || !r.enabled) return;
+      const todayISO = new Date().toISOString().slice(0, 10);
+      state.deposits.push({
+        id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+        type: 'deposit',
+        amount: Math.round(r.amount * 100) / 100,
+        date: todayISO,
+        note: 'Ahorro programado semanal',
+        category: r.category || 'General'
+      });
+      r.lastRun = todayISO;
+      saveState(); render();
+      if (typeof playDepositSound === 'function') playDepositSound();
+      if (typeof speakText === 'function') speakText('Su depósito ha llegado con éxito');
+      showToast(`¡Ahorro programado de ${formatMoney(r.amount)} registrado!`, 'success');
+      if (typeof launchConfetti === 'function') launchConfetti();
+    };
+  }
+
+  if (typeof window.skipRecurring === 'undefined') {
+    window.skipRecurring = function () {
+      state.recurring.lastRun = new Date().toISOString().slice(0, 10);
+      saveState(); checkRecurringBanner();
+      showToast('Omitido por hoy', 'info');
+    };
+  }
+
+  if (typeof window.openSettingsModal === 'undefined') {
+    window.openSettingsModal = function () {
+      try {
+        if (typeof updateSoundButtonsUI === 'function') updateSoundButtonsUI();
+        if (typeof updateThemeUI === 'function') updateThemeUI();
+        const encBtn = document.getElementById('btnEncrypt');
+        if (encBtn) encBtn.textContent = isEncrypted() ? 'Desactivar' : 'Activar';
+        const sel = document.getElementById('autolockSelect');
+        if (sel) sel.value = localStorage.getItem(AUTOLOCK_KEY) || '0';
+        const ts = document.getElementById('themeSelect');
+        if (ts) ts.value = localStorage.getItem(THEME_KEY) || 'dark';
+        let rates = {};
+        try { rates = JSON.parse(localStorage.getItem(RATES_KEY) || '{}'); } catch {}
+        const ru = document.getElementById('rateUsd'); if (ru) ru.value = rates.usd || '';
+        const re = document.getElementById('rateEur'); if (re) re.value = rates.eur || '';
+        const rm = document.getElementById('rateMlc'); if (rm) rm.value = rates.mlc || '';
+        const rd = document.getElementById('recDay'); if (rd) rd.value = String(state.recurring?.day ?? 5);
+        const ra = document.getElementById('recAmount'); if (ra) ra.value = state.recurring?.amount || '';
+        const rc = document.getElementById('recCategory');
+        if (rc) {
+          rc.innerHTML = '';
+          (typeof getCategoryNames === 'function' ? getCategoryNames() : ['General']).forEach(c => {
+            const o = document.createElement('option'); o.value = c; o.textContent = c; rc.appendChild(o);
+          });
+          rc.value = state.recurring?.category || 'General';
+        }
+        if (typeof populateVoiceSelect === 'function') populateVoiceSelect();
+        if (typeof populateFontsAndColors === 'function') populateFontsAndColors();
+        if (typeof updateAccountUI === 'function') updateAccountUI();
+        if (typeof updateBiometricUI === 'function') updateBiometricUI();
+      } catch (err) {
+        console.warn('Aviso abriendo ajustes:', err);
+      }
+      document.getElementById('settingsModalOverlay')?.classList.add('active');
+    };
+  }
+
+  if (typeof window.closeSettingsModal === 'undefined') {
+    window.closeSettingsModal = function () {
+      document.getElementById('settingsModalOverlay')?.classList.remove('active');
+    };
+  }
+
+  /* ===== 2. BILLETES ILUSTRADOS SVG (CUP y USD) ===== */
+  window.getBillSVG = function (denom, currency) {
+    const colors = currency === 'USD'
+      ? { 100: ['#1b5e20', '#43a047', '#c8e6c9'], 50: ['#1a237e', '#3949ab', '#c5cae9'], 20: ['#004d40', '#00897b', '#b2dfdb'], 10: ['#e65100', '#fb8c00', '#ffe0b2'], 5: ['#33691e', '#7cb342', '#dcedc8'], 1: ['#4a148c', '#7b1fa2', '#e1bee7'] }
+      : { 20000: ['#1b5e20', '#388e3c', '#c8e6c9'], 10000: ['#0d47a1', '#1e88e5', '#bbdefb'], 5000: ['#4a148c', '#8e24aa', '#e1bee7'], 2000: ['#b71c1c', '#e53935', '#ffcdd2'], 1000: ['#01579b', '#039be5', '#b3e5fc'], 500: ['#33691e', '#689f38', '#dcedc8'], 200: ['#e65100', '#f57c00', '#ffe0b2'], 100: ['#4e342e', '#6d4c41', '#d7ccc8'] };
+    const c = colors[denom] || ['#37474f', '#607d8b', '#cfd8dc'];
+    const dark = c[0], mid = c[1], light = c[2];
+    const label = currency === 'USD' ? 'USA' : 'CUBA';
+    const sym = '$';
+    const num = denom.toLocaleString('es-CU');
+    const serial = currency === 'USD' ? 'F' + String(denom).padStart(2, '0') + ' 8849201 A' : 'CUP ' + String(denom).padStart(5, '0') + ' 2026';
+    return (
+      '<svg viewBox="0 0 216 108" xmlns="http://www.w3.org/2000/svg">' +
+        '<defs><linearGradient id="bg' + currency + denom + '" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="' + mid + '"/><stop offset="100%" stop-color="' + dark + '"/>' +
+        '</linearGradient></defs>' +
+        '<rect x="2" y="2" width="212" height="104" rx="10" fill="url(#bg' + currency + denom + ')" stroke="' + light + '" stroke-width="3"/>' +
+        '<rect x="10" y="10" width="196" height="88" rx="6" fill="none" stroke="' + light + '" stroke-width="1.5" opacity="0.7"/>' +
+        '<circle cx="108" cy="54" r="34" fill="' + light + '" opacity="0.18"/>' +
+        '<circle cx="108" cy="54" r="26" fill="none" stroke="' + light + '" stroke-width="1.5" opacity="0.7"/>' +
+        '<ellipse cx="108" cy="54" rx="14" ry="19" fill="' + dark + '" opacity="0.65"/>' +
+        '<circle cx="108" cy="45" r="6.5" fill="' + light + '" opacity="0.85"/>' +
+        '<path d="M97 66 Q108 58 119 66 Z" fill="' + light + '" opacity="0.85"/>' +
+        '<text x="18" y="28" font-size="14" font-weight="800" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+        '<text x="198" y="28" font-size="14" font-weight="800" text-anchor="end" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+        '<text x="18" y="88" font-size="14" font-weight="800" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+        '<text x="198" y="88" font-size="14" font-weight="800" text-anchor="end" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + '</text>' +
+        '<text x="108" y="22" font-size="7.5" text-anchor="middle" letter-spacing="1.2" fill="' + light + '" font-family="Outfit,Arial" opacity="0.9">' + (currency === 'USD' ? 'UNITED STATES' : 'REPÚBLICA DE CUBA') + '</text>' +
+        '<text x="108" y="96" font-size="7" text-anchor="middle" fill="' + light + '" font-family="Outfit,Arial" opacity="0.75">' + serial + '</text>' +
+        '<rect x="68" y="42" width="80" height="24" rx="5" fill="' + dark + '" opacity="0.78"/>' +
+        '<text x="108" y="59" font-size="15" font-weight="800" text-anchor="middle" fill="' + light + '" font-family="Outfit,Arial">' + sym + num + ' ' + label + '</text>' +
+      '</svg>'
+    );
+  };
+
+  window.createBillVisual = function (denom, currency) {
+    const div = document.createElement('div');
+    div.className = 'bill-visual';
+    div.innerHTML = window.getBillSVG(denom, currency);
+    return div;
+  };
+
+  window.renderCurrentBills = function () {
+    const grid = document.getElementById('currentBillsGrid'); if (!grid) return;
+    grid.innerHTML = '';
+    const bills = computeBills(getBalance());
+    const denoms = [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+    denoms.forEach(d => {
+      const count = bills[d] || 0;
+      const item = document.createElement('div');
+      item.className = 'bill-item' + (count > 0 ? ' active' : '');
+      item.appendChild(window.createBillVisual(d, 'CUP'));
+      const info = document.createElement('div');
+      info.className = 'bill-info';
+      info.innerHTML = `<span class="denom">$${d.toLocaleString('es-CU')}</span><span class="count">×${count}</span>`;
+      item.appendChild(info);
+      grid.appendChild(item);
+    });
+    [50, 20, 10, 5, 1].forEach(d => {
+      const count = bills[d] || 0;
+      if (count > 0) {
+        const item = document.createElement('div');
+        item.className = 'bill-item active';
+        item.innerHTML = `<span class="denom">$${d}</span><span class="count">×${count}</span>`;
+        grid.appendChild(item);
+      }
+    });
+  };
+
+  window.renderEditableBills = function () {
+    const grid = document.getElementById('billsGrid'); if (!grid) return;
+    grid.innerHTML = '';
+    const denoms = selectedCurrency === 'USD' ? [100, 50, 20, 10, 5, 1] : [20000, 10000, 5000, 2000, 1000, 500, 200, 100];
+    denoms.forEach(d => {
+      const item = document.createElement('div');
+      item.className = 'bill-item editable';
+      item.appendChild(window.createBillVisual(d, selectedCurrency));
+      const wrap = document.createElement('div');
+      wrap.className = 'bill-info';
+      wrap.innerHTML = `<span class="denom">$${d.toLocaleString('es-CU')}</span>`;
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.className = 'bill-input';
+      input.dataset.denom = d;
+      input.value = '0';
+      input.min = '0';
+      input.step = '1';
+      input.placeholder = '0';
+      wrap.appendChild(input);
+      item.appendChild(wrap);
+      grid.appendChild(item);
+    });
+    if (typeof updateBillTotal === 'function') updateBillTotal();
+    grid.querySelectorAll('.bill-input').forEach(i => i.addEventListener('input', () => {
+      if (typeof updateBillTotal === 'function') updateBillTotal();
+    }));
+  };
+
+  /* ===== 3. LISTENERS DE AJUSTES QUE FALTABAN ===== */
+  function bindId(id, fn) {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.fixBound) {
+      el.dataset.fixBound = 'true';
+      el.addEventListener('click', fn);
+    }
+  }
+
+  bindId('btnWifiOnlyToggle', () => {
+    const on = localStorage.getItem(WIFI_ONLY_KEY) === 'true';
+    localStorage.setItem(WIFI_ONLY_KEY, on ? 'false' : 'true');
+    const btn = document.getElementById('btnWifiOnlyToggle');
+    if (btn) btn.textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Sync solo WiFi desactivado' : 'Sync solo WiFi activado', 'success');
+  });
+
+  bindId('btnLicenseRules', () => {
+    let r = { devicesLimit: 2 };
+    try { r = JSON.parse(localStorage.getItem(LICENSE_RULES_KEY) || 'null') || r; } catch {}
+    const v = prompt('Máximo de dispositivos por licencia (0 = sin límite):', r.devicesLimit);
+    if (v === null) return;
+    r.devicesLimit = Number(v) || 0;
+    localStorage.setItem(LICENSE_RULES_KEY, JSON.stringify(r));
+    showToast('Reglas de licencia guardadas', 'success');
+  });
+
+  bindId('btnRemoteConfig', () => {
+    const cur = localStorage.getItem('ahorro_remote_config_url') || '';
+    const url = prompt('URL del Gist / JSON de configuración remota (vacío para quitar):', cur);
+    if (url === null) return;
+    if (url === '') { localStorage.removeItem('ahorro_remote_config_url'); showToast('Config remota quitada', 'success'); return; }
+    localStorage.setItem('ahorro_remote_config_url', url);
+    showToast('Config remota guardada', 'success');
+  });
+
+  bindId('btnMaintenanceMode', () => {
+    const on = localStorage.getItem('ahorro_maintenance') === 'true';
+    localStorage.setItem('ahorro_maintenance', on ? 'false' : 'true');
+    const btn = document.getElementById('btnMaintenanceMode');
+    if (btn) btn.textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Mantenimiento desactivado' : 'Mantenimiento activado', on ? 'success' : 'info');
+  });
+
+  bindId('btnAutoNovedades', () => {
+    const cur = localStorage.getItem(NOVEDADES_AUTO_KEY) || '2027-01-01';
+    const v = prompt('Fecha base para auto-publicación (YYYY-MM-DD):', cur);
+    if (!v) return;
+    localStorage.setItem(NOVEDADES_AUTO_KEY, v);
+    showToast(`Auto-publicación configurada desde ${v}`, 'success');
+  });
+
+  bindId('btnManageNovedades', () => {
+    const title = prompt('Título de la novedad:');
+    if (!title) return;
+    const body = prompt('Descripción:') || '';
+    const tab = prompt('Pestaña (proximamente / mantenimiento / changelog / anuncios):', 'proximamente') || 'proximamente';
+    const emoji = prompt('Emoji:', '📢') || '📢';
+    const list = JSON.parse(localStorage.getItem(NOVEDADES_KEY) || '[]');
+    list.unshift({ id: 'n_' + Date.now(), title, body, tab, emoji, date: new Date().toLocaleDateString('es-ES') });
+    localStorage.setItem(NOVEDADES_KEY, JSON.stringify(list));
+    showToast('Novedad publicada ✅', 'success');
+  });
+
+  bindId('btnEmergencyContactsConfig', () => {
+    const cur = localStorage.getItem('ahorro_emergency_contacts') || '';
+    const v = prompt('Contactos de emergencia (separados por coma):\nEj: Mamá +53551234567, Papá +53559876543', cur);
+    if (v === null) return;
+    localStorage.setItem('ahorro_emergency_contacts', v);
+    const box = document.getElementById('emergencyContacts');
+    if (box) box.style.display = v ? 'block' : 'none';
+    showToast('Contactos guardados', 'success');
+  });
+
+  bindId('btnEmergencyContacts', () => {
+    const c = localStorage.getItem('ahorro_emergency_contacts') || 'Sin contactos configurados';
+    alert('🚨 Contactos de emergencia:\n\n' + c);
+  });
+
+  bindId('btnEditPaymentData', () => {
+    const cur = JSON.parse(localStorage.getItem(LICENSE_PAY_KEY) || 'null') || { phone: '+53 54500069', card: '9224959876682848', holder: 'David Marrero', price: '200' };
+    const phone = prompt('Teléfono / Transfermóvil:', cur.phone) || cur.phone;
+    const card = prompt('Tarjeta:', cur.card) || cur.card;
+    const holder = prompt('Titular:', cur.holder) || cur.holder;
+    const price = prompt('Precio (CUP):', cur.price) || cur.price;
+    localStorage.setItem(LICENSE_PAY_KEY, JSON.stringify({ phone, card, holder, price }));
+    if (typeof renderPaymentData === 'function') renderPaymentData();
+    showToast('Datos de cobro actualizados', 'success');
+  });
+
+  bindId('btnChangePassword', () => { if (typeof openAccountModal === 'function') openAccountModal(); });
+  bindId('btnSwitchProfile', () => { if (typeof openProfilesModal === 'function') openProfilesModal(); });
+
+  bindId('btnAutoThemeToggle', () => {
+    const on = localStorage.getItem('ahorro_auto_theme') === 'true';
+    localStorage.setItem('ahorro_auto_theme', on ? 'false' : 'true');
+    const btn = document.getElementById('btnAutoThemeToggle');
+    if (btn) btn.textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Tema automático desactivado' : 'Tema automático activado', 'success');
+  });
+
+  bindId('btnFamilyMode', () => {
+    const on = localStorage.getItem('ahorro_family_mode') === 'true';
+    localStorage.setItem('ahorro_family_mode', on ? 'false' : 'true');
+    const btn = document.getElementById('btnFamilyMode');
+    if (btn) btn.textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Modo familia desactivado' : 'Modo familia activado', 'success');
+  });
+
+  bindId('btnDoubleEncrypt', () => {
+    const on = localStorage.getItem('ahorro_double_encrypt') === 'true';
+    localStorage.setItem('ahorro_double_encrypt', on ? 'false' : 'true');
+    const btn = document.getElementById('btnDoubleEncrypt');
+    if (btn) btn.textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Cifrado doble desactivado' : 'Cifrado doble activado', 'success');
+  });
+
+  bindId('btnExportRange', () => {
+    const from = prompt('Desde (YYYY-MM-DD):', '2026-01-01'); if (!from) return;
+    const to = prompt('Hasta (YYYY-MM-DD):', new Date().toISOString().slice(0, 10)); if (!to) return;
+    const filtrados = state.deposits.filter(d => d.date >= from && d.date <= to);
+    const data = { exportDate: new Date().toISOString(), range: { from, to }, deposits: filtrados };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `ahorro-${from}_${to}.json`; a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exportados ${filtrados.length} movimientos`, 'success');
+  });
+
+  bindId('btnImportCSV', () => document.getElementById('fileInputCSV')?.click());
+  document.getElementById('fileInputCSV')?.addEventListener('change', (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const lines = ev.target.result.split('\n').filter(l => l.trim());
+      let added = 0;
+      lines.slice(1).forEach(line => {
+        const parts = line.split(',');
+        if (parts.length < 3) return;
+        const date = parts[0].trim();
+        const type = parts[1].toLowerCase().includes('extr') ? 'withdraw' : 'deposit';
+        const amount = Math.abs(Number(parts[2].replace(/[^0-9.-]/g, '')));
+        if (!date || !amount) return;
+        state.deposits.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), type, amount, date, note: parts[4] || 'Importado CSV', category: parts[3] || 'General' });
+        added++;
+      });
+      saveState(); render();
+      showToast(`${added} movimientos importados`, 'success');
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  bindId('btnPanicScreen', () => {
+    const on = localStorage.getItem('ahorro_panic_screen') === 'true';
+    localStorage.setItem('ahorro_panic_screen', on ? 'false' : 'true');
+    const btn = document.getElementById('btnPanicScreen');
+    if (btn) btn.textContent = on ? 'Desactivado' : 'Activado';
+    showToast(on ? 'Pantalla señuelo desactivada' : 'Pantalla señuelo activada', 'success');
+  });
+
+  /* ===== 4. QR DE PAGO (gestión completa) ===== */
+  function renderQRPreviewFix() {
+    const preview = document.getElementById('qrPreview');
+    if (!preview) return;
+    const qr = localStorage.getItem(QR_KEY);
+    preview.innerHTML = qr
+      ? `<img src="${qr}" alt="QR" style="max-width:180px;border-radius:12px;">`
+      : '<p style="color:rgba(255,255,255,0.5);">Sin QR configurado</p>';
+  }
+
+  bindId('btnManageQR', () => {
+    renderQRPreviewFix();
+    document.getElementById('qrModalOverlay')?.classList.add('active');
+  });
+  bindId('btnCloseQR', () => document.getElementById('qrModalOverlay')?.classList.remove('active'));
+  bindId('btnUploadQR', () => document.getElementById('qrFileInput')?.click());
+
+  document.getElementById('qrFileInput')?.addEventListener('change', (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const r = new FileReader();
+    r.onload = (ev) => {
+      localStorage.setItem(QR_KEY, ev.target.result);
+      renderQRPreviewFix();
+      if (typeof renderPaymentData === 'function') renderPaymentData();
+      showToast('QR guardado ✅', 'success');
+    };
+    r.readAsDataURL(file);
+  });
+
+  bindId('btnRemoveQR', () => {
+    localStorage.removeItem(QR_KEY);
+    renderQRPreviewFix();
+    if (typeof renderPaymentData === 'function') renderPaymentData();
+    showToast('QR eliminado', 'success');
+  });
+
+  /* ===== 5. TECLADO FÍSICO PARA EL PIN ===== */
+  document.addEventListener('keydown', (e) => {
+    const pinScreen = document.getElementById('pinScreen');
+    if (!pinScreen || pinScreen.style.display === 'none') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (/^[0-9]$/.test(k)) { e.preventDefault(); if (typeof handlePinKey === 'function') handlePinKey(k); }
+    else if (k === 'Backspace') { e.preventDefault(); if (typeof handlePinKey === 'function') handlePinKey('del'); }
+    else if (k === 'Delete' || k === 'Escape' || k.toLowerCase() === 'c') { e.preventDefault(); if (typeof handlePinKey === 'function') handlePinKey('clear'); }
+  });
+
+  /* ===== 6. NOTIFICACIONES AL DEPOSITAR / EXTRAER ===== */
+  function pushNotification(title, text, type) {
+    try {
+      if (typeof addNotification === 'function') {
+        addNotification(title, text, type || 'finance');
+      } else {
+        const key = 'ahorro_notifications_v1_' + (activeProfileId || 'principal');
+        const list = JSON.parse(localStorage.getItem(key) || '[]');
+        list.unshift({ id: 'n_' + Date.now() + Math.random(), title, text, type: type || 'finance', date: new Date().toISOString(), read: false });
+        if (list.length > 100) list.length = 100;
+        localStorage.setItem(key, JSON.stringify(list));
+      }
+    } catch (e) {}
+  }
+
+  /* Observar la lista de depósitos para notificar cuando cambie */
+  let lastDepositCount = state.deposits.length;
+  setInterval(() => {
+    if (state.deposits.length !== lastDepositCount) {
+      const diff = state.deposits.length - lastDepositCount;
+      if (diff > 0) {
+        const last = state.deposits[state.deposits.length - 1];
+        if (last && last.type === 'deposit') pushNotification('💰 Depósito registrado', `${formatMoney(last.amount)} en ${last.category || 'General'}`, 'finance');
+        else if (last && last.type === 'withdraw') pushNotification('➖ Extracción registrada', `${formatMoney(last.amount)} en ${last.category || 'General'}`, 'finance');
+      }
+      lastDepositCount = state.deposits.length;
+    }
+  }, 1500);
+
+  /* ===== 7. FORZAR REDIBUJO DE BILLETES ===== */
+  setTimeout(() => {
+    try { if (typeof renderCurrentBills === 'function') renderCurrentBills(); } catch (e) {}
+    try { if (typeof renderEditableBills === 'function') renderEditableBills(); } catch (e) {}
+  }, 600);
+
+  /* ===== 8. REDIBUJO GENERAL ===== */
+  setTimeout(() => { try { if (typeof render === 'function') render(); } catch (e) {} }, 900);
+
+  console.log('✅ FIX_V10 aplicado (funciones, billetes SVG, ajustes, QR, teclado PIN, notificaciones)');
+})();

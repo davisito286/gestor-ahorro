@@ -32,14 +32,40 @@ jobs:
           yes | sdkmanager --licenses || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
+      - name: 🔍 Verificar archivos del proyecto
+        run: |
+          echo "=== Archivos en la raíz ==="
+          ls -la
+          echo ""
+          echo "=== Contenido de libs/ ==="
+          ls -la libs/ 2>/dev/null || echo "⚠️ No hay carpeta libs/"
+          echo ""
+          echo "=== Verificando archivos clave ==="
+          for f in index.html styles.css script.js manifest.json icon.svg; do
+            if [ -f "$f" ]; then echo "✅ $f"; else echo "❌ Falta $f"; fi
+          done
+          for f in native-bridge.js sw.js; do
+            if [ -f "$f" ]; then echo "✅ $f"; else echo "⚠️ Opcional faltante: $f"; fi
+          done
+
       - name: 📦 Preparar carpeta www
         run: |
+          rm -rf www
           mkdir -p www/libs
-          cp index.html styles.css script.js manifest.json native-bridge.js www/ || true
-          cp sw.js icon.svg icon-192.png icon-512.png www/ || true
+          cp index.html www/ 2>/dev/null || true
+          cp styles.css www/ 2>/dev/null || true
+          cp script.js www/ 2>/dev/null || true
+          cp manifest.json www/ 2>/dev/null || true
+          cp sw.js www/ 2>/dev/null || true
+          cp native-bridge.js www/ 2>/dev/null || true
+          cp icon.svg www/ 2>/dev/null || true
+          cp icon-192.png www/ 2>/dev/null || true
+          cp icon-512.png www/ 2>/dev/null || true
           cp libs/* www/libs/ 2>/dev/null || true
-          echo "Contenido de www:"
+          echo "=== Contenido final de www ==="
           ls -la www/
+          echo "=== Contenido de www/libs ==="
+          ls -la www/libs/ 2>/dev/null || true
 
       - name: 🔧 Instalar Capacitor + TODOS los plugins
         run: |
@@ -86,6 +112,8 @@ jobs:
             }
           }
           EOF
+          echo "=== capacitor.config.json ==="
+          cat capacitor.config.json
 
       - name: ➕ Agregar plataforma Android
         run: npx cap add android
@@ -111,9 +139,9 @@ jobs:
               c = c.replace("<application", perms + "\n    <application", 1)
               with open(path, "w") as f:
                   f.write(c)
-              print("Permisos añadidos")
+              print("✅ Permisos añadidos")
           else:
-              print("Permisos ya existen")
+              print("ℹ️ Permisos ya existen")
           PYEOF
 
       - name: 🎨 Crear ícono de notificación (vector)
@@ -130,6 +158,7 @@ jobs:
                 android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z"/>
           </vector>
           EOF
+          echo "✅ Ícono de notificación creado"
 
       - name: 🔄 Sincronizar plugins + archivos web
         run: npx cap sync android
@@ -150,3 +179,5 @@ jobs:
       - name: ✅ Confirmar que el APK se generó
         run: |
           ls -lh android/app/build/outputs/apk/debug/app-debug.apk || echo "⚠️ No se encontró el APK"
+          echo ""
+          echo "🎉 Proceso completado. Descarga el APK desde la pestaña Actions → Artifacts"

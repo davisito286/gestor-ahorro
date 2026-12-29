@@ -1,0 +1,151 @@
+name: Build Android APK (Completa con plugins nativos)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: ☕ Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 🤖 Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 📜 Aceptar licencias + instalar plataformas
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: 📦 Preparar carpeta www
+        run: |
+          mkdir -p www/libs
+          cp index.html styles.css script.js manifest.json native-bridge.js www/ || true
+          cp sw.js icon.svg icon-192.png icon-512.png www/ || true
+          cp libs/* www/libs/ 2>/dev/null || true
+          echo "Contenido www:" && ls -la www/
+
+      - name: 🔧 Instalar Capacitor + TODOS los plugins
+        run: |
+          npm init -y
+          npm install @capacitor/core@5 @capacitor/cli@5 @capacitor/android@5 \
+            @capacitor/local-notifications@5 \
+            @capacitor/share@5 \
+            @capacitor/filesystem@5 \
+            @capacitor/preferences@5 \
+            @capacitor/haptics@5 \
+            @capacitor/status-bar@5 \
+            @capacitor/splash-screen@5 \
+            @capacitor/app@5 \
+            @capacitor/camera@5 \
+            @capacitor/toast@5 \
+            @capacitor/network@5 \
+            @capacitor/clipboard@5 \
+            @capacitor/keyboard@5 \
+            @capacitor/device@5
+
+      - name: ⚙️ Crear capacitor.config.json
+        run: |
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.davisito286.gestorahorro",
+            "appName": "Gestor de Ahorro",
+            "webDir": "www",
+            "server": { "androidScheme": "https" },
+            "android": { "allowMixedContent": true },
+            "plugins": {
+              "SplashScreen": {
+                "launchShowDuration": 1500,
+                "backgroundColor": "#2d0a4e",
+                "showSpinner": false
+              },
+              "LocalNotifications": {
+                "smallIcon": "ic_stat_icon",
+                "iconColor": "#d946a8"
+              },
+              "StatusBar": {
+                "style": "DARK",
+                "backgroundColor": "#5b1a8a"
+              }
+            }
+          }
+          EOF
+
+      - name: ➕ Agregar plataforma Android
+        run: npx cap add android
+
+      - name: 🔐 Inyectar permisos en AndroidManifest
+        run: |
+          python3 << 'PYEOF'
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path) as f:
+              c = f.read()
+          perms = '''    <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+          '''
+          if "uses-permission" not in c:
+              c = c.replace("<application", perms + "\n    <application", 1)
+              with open(path, "w") as f:
+                  f.write(c)
+              print("Permisos añadidos")
+          else:
+              print("Permisos ya existen")
+          PYEOF
+
+      - name: 🎨 Crear ícono de notificación (vector)
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cat > android/app/src/main/res/drawable/ic_stat_icon.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z"/>
+          </vector>
+          EOF
+
+      - name: 🔄 Sincronizar plugins + web assets
+        run: npx cap sync android
+
+      - name: 🏗️ Compilar APK (debug)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: 📤 Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestor-ahorro-apk-completa
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: ✅ Confirmar APK
+        run: |
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk || echo "⚠️ No se encontró el APK"

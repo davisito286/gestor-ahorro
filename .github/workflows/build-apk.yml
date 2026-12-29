@@ -1,4 +1,4 @@
-name: Build Android APK (Completa con plugins nativos)
+name: Build Android APK (V10 Completa)
 
 on:
   push:
@@ -10,21 +10,21 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: 📥 Checkout
+      - name: 📥 Checkout del repositorio
         uses: actions/checkout@v4
 
-      - name: 🟢 Setup Node 20
+      - name: 🟢 Configurar Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: ☕ Setup Java 17
+      - name: ☕ Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 🤖 Setup Android SDK
+      - name: 🤖 Configurar Android SDK
         uses: android-actions/setup-android@v3
 
       - name: 📜 Aceptar licencias + instalar plataformas
@@ -38,7 +38,8 @@ jobs:
           cp index.html styles.css script.js manifest.json native-bridge.js www/ || true
           cp sw.js icon.svg icon-192.png icon-512.png www/ || true
           cp libs/* www/libs/ 2>/dev/null || true
-          echo "Contenido www:" && ls -la www/
+          echo "Contenido de www:"
+          ls -la www/
 
       - name: 🔧 Instalar Capacitor + TODOS los plugins
         run: |
@@ -130,7 +131,7 @@ jobs:
           </vector>
           EOF
 
-      - name: 🔄 Sincronizar plugins + web assets
+      - name: 🔄 Sincronizar plugins + archivos web
         run: npx cap sync android
 
       - name: 🏗️ Compilar APK (debug)
@@ -139,13 +140,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: 📤 Subir APK como artefacto
+      - name: 📤 Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
           name: gestor-ahorro-apk-completa
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
-      - name: ✅ Confirmar APK
+      - name: ✅ Confirmar que el APK se generó
         run: |
           ls -lh android/app/build/outputs/apk/debug/app-debug.apk || echo "⚠️ No se encontró el APK"

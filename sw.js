@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gestor-ahorro-v10-6';
+const CACHE_NAME = 'gestor-ahorro-v10-7';
 
 const CORE_ASSETS = [
   './',

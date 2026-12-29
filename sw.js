@@ -1,9 +1,11 @@
 const CACHE_NAME = 'gestor-ahorro-v10-6';
+
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './script.js',
+  './native-bridge.js',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -11,6 +13,7 @@ const CORE_ASSETS = [
   './libs/chart.umd.min.js',
   './libs/crypto-js.min.js'
 ];
+
 const CDN_ASSETS = [
   'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap'
 ];
@@ -21,7 +24,9 @@ self.addEventListener('install', (event) => {
       await cache.addAll(CORE_ASSETS).catch(() => {});
       await Promise.all(
         CDN_ASSETS.map(url =>
-          fetch(url).then(res => { if (res && res.ok) return cache.put(url, res); }).catch(() => null)
+          fetch(url)
+            .then(res => { if (res && res.ok) return cache.put(url, res); })
+            .catch(() => null)
         )
       );
     })

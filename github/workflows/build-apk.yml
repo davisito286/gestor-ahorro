@@ -1,0 +1,169 @@
+name: Build Android APK (V10 Completa)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: ☕ Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 🤖 Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 📜 Accept licenses + install platforms
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: 📦 Prepare www folder
+        run: |
+          rm -rf www
+          mkdir -p www/libs
+          for file in index.html styles.css script.js manifest.json sw.js native-bridge.js icon.svg icon-192.png icon-512.png; do
+            if [ -f "$file" ]; then
+              cp "$file" www/ || true
+            fi
+          done
+          if [ -d "libs" ]; then
+            cp libs/* www/libs/ || true
+          fi
+          echo "=== www contents ==="
+          ls -la www/
+
+      - name: 🔧 Install Capacitor + plugins
+        run: |
+          npm init -y
+          npm install @capacitor/core@5 @capacitor/cli@5 @capacitor/android@5 \
+            @capacitor/local-notifications@5 \
+            @capacitor/share@5 \
+            @capacitor/filesystem@5 \
+            @capacitor/preferences@5 \
+            @capacitor/haptics@5 \
+            @capacitor/status-bar@5 \
+            @capacitor/splash-screen@5 \
+            @capacitor/app@5 \
+            @capacitor/camera@5 \
+            @capacitor/toast@5 \
+            @capacitor/network@5 \
+            @capacitor/clipboard@5 \
+            @capacitor/keyboard@5 \
+            @capacitor/device@5
+
+      - name: ⚙️ Create capacitor.config.json
+        run: |
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.davisito286.gestorahorro",
+            "appName": "Gestor de Ahorro",
+            "webDir": "www",
+            "server": { "androidScheme": "https" },
+            "android": { "allowMixedContent": true },
+            "plugins": {
+              "SplashScreen": {
+                "launchShowDuration": 1500,
+                "backgroundColor": "#2d0a4e",
+                "showSpinner": false
+              },
+              "LocalNotifications": {
+                "smallIcon": "ic_stat_icon",
+                "iconColor": "#d946a8"
+              },
+              "StatusBar": {
+                "style": "DARK",
+                "backgroundColor": "#5b1a8a"
+              }
+            }
+          }
+          EOF
+
+      - name: ➕ Add Android platform
+        run: npx cap add android
+
+      - name: 🔐 Inject permissions (robust)
+        run: |
+          python3 << 'PYEOF'
+          import re
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, 'r') as f:
+              content = f.read()
+
+          needed_permissions = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.SCHEDULE_EXACT_ALARM",
+              "android.permission.RECEIVE_BOOT_COMPLETED",
+              "android.permission.VIBRATE",
+              "android.permission.CAMERA",
+              "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WRITE_EXTERNAL_STORAGE",
+              "android.permission.READ_MEDIA_IMAGES",
+          ]
+
+          # Find missing permissions
+          missing = []
+          for perm in needed_permissions:
+              if f'"{perm}"' not in content and f"'{perm}'" not in content:
+                  missing.append(perm)
+
+          if missing:
+              perms_xml = "\n".join([f'    <uses-permission android:name="{p}" />' for p in missing])
+              content = re.sub(r'(<application)', perms_xml + r'\n\n    \1', content, count=1)
+              with open(path, 'w') as f:
+                  f.write(content)
+              print(f"✅ Added {len(missing)} permissions")
+          else:
+              print("ℹ️ All permissions already exist")
+          PYEOF
+
+      - name: 🎨 Create notification icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cat > android/app/src/main/res/drawable/ic_stat_icon.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z"/>
+          </vector>
+          EOF
+
+      - name: 🔄 Sync plugins
+        run: npx cap sync android
+
+      - name: 🏗️ Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: 📤 Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestor-ahorro-apk-completa
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: ✅ Confirm APK
+        run: |
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk

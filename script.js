@@ -1808,12 +1808,25 @@ setTimeout(function () {
     r.readAsDataURL(file);
   });
 
-  bindId('btnRemoveQR', () => {
-    localStorage.removeItem(QR_KEY);
-    renderQRPreviewFix();
-    if (typeof renderPaymentData === 'function') renderPaymentData();
-    showToast('QR eliminado', 'success');
-  });
+// 2. Forzar la desaparición de la pantalla de carga (Splash / Loader)
+function ocultarPantallaDeCarga() {
+    const selectoresPosibles = [
+        '#loadingScreen', '#splash-screen', '#loading-screen', '#loader', '#preloader',
+        '.splash-screen', '.loading-screen', '.loader', '.preloader', '.pantalla-carga'
+    ];
+    
+    selectoresPosibles.forEach(selector => {
+        const el = document.querySelector(selector);
+        if (el) {
+            el.style.opacity = '0';
+            el.style.transition = 'opacity 0.4s ease';
+            setTimeout(() => {
+                el.style.display = 'none';
+                el.remove(); // Opcional: lo elimina del DOM
+            }, 400);
+        }
+    });
+}
 
   /* ===== 5. TECLADO FÍSICO PARA EL PIN ===== */
   document.addEventListener('keydown', (e) => {
